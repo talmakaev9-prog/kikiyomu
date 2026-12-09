@@ -72,6 +72,8 @@ and what still needs checking.
 
 ## Download
 
+Website and browser sample: <https://bookheaven.sutekihost.com>.
+
 Prebuilt Android APKs are on the [Releases](../../releases) page. For almost
 every phone, download `app-arm64-v8a-release.apk`, open it on the phone and
 allow "Install unknown apps" when asked.
@@ -226,9 +228,8 @@ Good places to start if you want to contribute:
 
 ## Contributing
 
-Issues and pull requests are welcome, and so are forks. For anything big,
-open an issue first so we do not duplicate work. Run `flutter analyze` before
-sending a change.
+Issues and pull requests are welcome, and so are forks. See
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 
