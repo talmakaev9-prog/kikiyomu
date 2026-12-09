@@ -46,7 +46,7 @@ class QueueScreen extends StatelessWidget {
               message: 'Audiobook generation, story downloads and update checks show up here.',
             );
           }
-          return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+          return Readable(child: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
             if (jobs.isNotEmpty) const SectionHeader('Audiobooks'),
             if (jobs.isNotEmpty)
               Padding(
@@ -65,7 +65,7 @@ class QueueScreen extends StatelessWidget {
             for (final j in jobs) _TtsCard(job: j, position: positions[j.id]),
             if (downloads.isNotEmpty) const SectionHeader('Stories'),
             for (final d in downloads) _DownloadCard(job: d),
-          ]);
+          ]));
         },
       ),
     );

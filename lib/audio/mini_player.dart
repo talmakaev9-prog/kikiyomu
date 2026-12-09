@@ -4,12 +4,17 @@ import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../app_state.dart';
+import '../ui/theme.dart';
 import 'player_screen.dart';
 import 'player_service.dart';
 
 /// Thin bar above the tab bar on every screen; swipe up or tap to expand.
 class MiniPlayer extends StatelessWidget {
-  const MiniPlayer({super.key});
+  const MiniPlayer({super.key, this.insetBottom = false});
+
+  /// Add the system bar's height below the bar (rail layouts, where no
+  /// NavigationBar under it takes care of that).
+  final bool insetBottom;
 
   void _open(BuildContext context) {
     Navigator.of(context).push(PageRouteBuilder(
@@ -27,15 +32,41 @@ class MiniPlayer extends StatelessWidget {
     final ps = AppServices.I.player;
     return ValueListenableBuilder<NowPlaying?>(
       valueListenable: ps.nowPlaying,
-      builder: (context, np, _) {
-        if (np == null) return const SizedBox.shrink();
-        final scheme = Theme.of(context).colorScheme;
-        return GestureDetector(
+      builder: (context, np, _) => AnimatedSwitcher(
+        duration: motion(context, 260),
+        switchInCurve: kEase,
+        switchOutCurve: kEase.flipped,
+        transitionBuilder: (child, a) => SizeTransition(
+          sizeFactor: a,
+          axisAlignment: 1,
+          child: FadeTransition(opacity: a, child: child),
+        ),
+        child: np == null ? const SizedBox(key: ValueKey('none'), width: double.infinity) : _bar(context, np),
+      ),
+    );
+  }
+
+  Widget _bar(BuildContext context, NowPlaying np) {
+    final ps = AppServices.I.player;
+    final t = Theme.of(context);
+    final scheme = t.colorScheme;
+    final oled = isOled(t);
+    return Padding(
+      key: const ValueKey('mini'),
+      padding: EdgeInsets.fromLTRB(8, 4, 8, 6 + (insetBottom ? MediaQuery.viewPaddingOf(context).bottom : 0)),
+      child: GestureDetector(
           onVerticalDragEnd: (d) {
             if ((d.primaryVelocity ?? 0) < -200) _open(context);
           },
           child: Material(
             color: scheme.surfaceContainerHigh,
+            elevation: oled ? 0 : 4,
+            shadowColor: Colors.black.withValues(alpha: 0.4),
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: oled ? BorderSide(color: scheme.outlineVariant) : BorderSide.none,
+            ),
             child: InkWell(
               onTap: () => _open(context),
               child: SizedBox(
@@ -102,8 +133,7 @@ class MiniPlayer extends StatelessWidget {
               ),
             ),
           ),
-        );
-      },
-    );
+        ),
+      );
   }
 }

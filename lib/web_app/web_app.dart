@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:web/web.dart' as web;
 
+import '../ui/cover_frame.dart';
+import '../ui/fade_stack.dart';
 import '../ui/theme.dart';
 import 'web_audiobook.dart';
 import 'web_files.dart';
@@ -21,7 +23,7 @@ class WebReaderApp extends StatelessWidget {
     return ListenableBuilder(
       listenable: store,
       builder: (context, _) {
-        final (light, dark, mode) = themesFor(store.setting('appTheme', 'black'));
+        final (light, dark, mode) = themesFor(store.setting('appTheme', 'dark'));
         return MaterialApp(
           title: 'BookHeaven',
           debugShowCheckedModeBanner: false,
@@ -57,7 +59,7 @@ class _WebShellState extends State<WebShell> {
     // audiobook sample straight away.
     if (Uri.base.queryParameters['demo'] == 'audiobook') {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) Navigator.of(context).push(audiobookRoute(AudiobookSource.sample()));
+        if (mounted) setState(() => _tab = 1);
       });
     }
   }
@@ -89,17 +91,24 @@ class _WebShellState extends State<WebShell> {
 
   @override
   Widget build(BuildContext context) {
+    // Same shell as the Android app: Library, the audiobook maker (the app's
+    // Queue tab), Settings.
     final pages = [
       _WebLibrary(store: store, busy: _busy, onAdd: _pick),
+      // Built only while its tab is shown: leaving the tab disposes the job,
+      // which stops generation and playback instead of leaving audio running
+      // with no controls on screen.
+      _tab == 1 ? AudiobookScreen(source: AudiobookSource.sample()) : const SizedBox.shrink(),
       _WebSettings(store: store),
     ];
     const dests = [
       (Icons.local_library_outlined, Icons.local_library, 'Library'),
-      (Icons.tune_outlined, Icons.tune, 'Settings'),
+      (Icons.graphic_eq_outlined, Icons.graphic_eq, 'Audiobook'),
+      (Icons.settings_outlined, Icons.settings, 'Settings'),
     ];
     return LayoutBuilder(builder: (context, box) {
       final size = WindowClass.of(box.maxWidth);
-      final body = IndexedStack(index: _tab, children: pages);
+      final body = FadeIndexedStack(index: _tab, children: pages);
       if (size == WindowClass.compact) {
         return Scaffold(
           body: body,
@@ -145,11 +154,51 @@ class _WebShellState extends State<WebShell> {
 
 // ---------------------------------------------------------------- library
 
-class _WebLibrary extends StatelessWidget {
+class _WebLibrary extends StatefulWidget {
   const _WebLibrary({required this.store, required this.busy, required this.onAdd});
   final WebStore store;
   final bool busy;
   final VoidCallback onAdd;
+
+  @override
+  State<_WebLibrary> createState() => _WebLibraryState();
+}
+
+/// The Android library's layout: search, filter chips, sort, a Continue row
+/// and the cover grid.
+class _WebLibraryState extends State<_WebLibrary> {
+  WebStore get store => widget.store;
+  String _filter = 'all';
+  String _sort = 'recent';
+  String _query = '';
+  bool _searching = false;
+
+  static bool _finished(WebBook b) => b.progress >= 0.99;
+
+  List<WebBook> _books() {
+    final q = _query.trim().toLowerCase();
+    final list = store.sorted().where((b) {
+      if (q.isNotEmpty && !'${b.title} ${b.author}'.toLowerCase().contains(q)) return false;
+      return switch (_filter) {
+        'reading' => b.progress > 0 && !_finished(b),
+        'finished' => _finished(b),
+        'pdf' => b.isPdf,
+        'ebook' => !b.isPdf,
+        _ => true,
+      };
+    }).toList();
+    switch (_sort) {
+      case 'title':
+        list.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+      case 'author':
+        list.sort((a, b) => a.author.toLowerCase().compareTo(b.author.toLowerCase()));
+      case 'added':
+        list.sort((a, b) => b.addedAt.compareTo(a.addedAt));
+    }
+    return list;
+  }
+
+  void _open(WebBook b) => Navigator.of(context).push(readerRoute(store, b));
 
   Future<void> _confirmRemove(BuildContext context, WebBook b) async {
     final ok = await showDialog<bool>(
@@ -176,30 +225,51 @@ class _WebLibrary extends StatelessWidget {
     return ListenableBuilder(
       listenable: store,
       builder: (context, _) {
-        final books = store.sorted();
+        final all = store.sorted();
+        final books = _books();
+        final cont = _filter == 'all' && _query.isEmpty
+            ? all.where((b) => b.openedAt != null && b.progress > 0 && !_finished(b)).take(10).toList()
+            : const <WebBook>[];
         final wide = MediaQuery.sizeOf(context).width >= 600;
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Library'),
+            title: _searching
+                ? TextField(
+                    autofocus: true,
+                    decoration: const InputDecoration(hintText: 'Title or author', border: InputBorder.none),
+                    onChanged: (v) => setState(() => _query = v),
+                  )
+                : const Text('Library'),
             actions: [
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: TextButton.icon(
-                  onPressed: () => Navigator.of(context).push(audiobookRoute(AudiobookSource.sample())),
-                  icon: const Icon(Icons.graphic_eq),
-                  label: const Text('Audiobook sample'),
+              if (all.isNotEmpty)
+                IconButton(
+                  tooltip: _searching ? 'Close search' : 'Search',
+                  icon: Icon(_searching ? Icons.close : Icons.search),
+                  onPressed: () => setState(() {
+                    _searching = !_searching;
+                    if (!_searching) _query = '';
+                  }),
                 ),
-              ),
+              if (all.isNotEmpty)
+                PopupMenuButton<String>(
+                  tooltip: 'Sort',
+                  icon: const Icon(Icons.sort),
+                  onSelected: (v) => setState(() => _sort = v),
+                  itemBuilder: (_) => [
+                    for (final (v, l) in const [('recent', 'Recent'), ('title', 'Title'), ('author', 'Author'), ('added', 'Date added')])
+                      CheckedPopupMenuItem(value: v, checked: _sort == v, child: Text('Sort: $l')),
+                  ],
+                ),
             ],
-            bottom: busy ? const PreferredSize(preferredSize: Size.fromHeight(2), child: LinearProgressIndicator(minHeight: 2)) : null,
+            bottom: widget.busy ? const PreferredSize(preferredSize: Size.fromHeight(2), child: LinearProgressIndicator(minHeight: 2)) : null,
           ),
-          floatingActionButton: books.isEmpty
+          floatingActionButton: all.isEmpty
               ? null
               : wide
-                  ? FloatingActionButton.extended(onPressed: onAdd, icon: const Icon(Icons.add), label: const Text('Open books'))
-                  : FloatingActionButton(tooltip: 'Open books', onPressed: onAdd, child: const Icon(Icons.add)),
-          body: books.isEmpty
-              ? _EmptyLibrary(onAdd: onAdd)
+                  ? FloatingActionButton.extended(onPressed: widget.onAdd, icon: const Icon(Icons.add), label: const Text('Open books'))
+                  : FloatingActionButton(tooltip: 'Open books', onPressed: widget.onAdd, child: const Icon(Icons.add)),
+          body: all.isEmpty
+              ? _EmptyLibrary(onAdd: widget.onAdd)
               : LayoutBuilder(builder: (context, box) {
                   final hPad = box.maxWidth >= 900 ? 32.0 : (wide ? 24.0 : 16.0);
                   const gap = 16.0;
@@ -209,23 +279,61 @@ class _WebLibrary extends StatelessWidget {
                   final tileW = (content - gap * (cols - 1)) / cols;
                   final scale = MediaQuery.textScalerOf(context);
                   final tileH = tileW * 1.5 + 8 + scale.scale(20) + scale.scale(17) + 4;
-                  return GridView.builder(
-                    padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 112),
-                    cacheExtent: 800,
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: cols,
-                      mainAxisExtent: tileH,
-                      crossAxisSpacing: gap,
-                      mainAxisSpacing: gap,
+                  return CustomScrollView(cacheExtent: 800, slivers: [
+                    if (cont.isNotEmpty) ...[
+                      SliverToBoxAdapter(child: _Header('Continue', hPad)),
+                      SliverToBoxAdapter(
+                        child: SizedBox(
+                          height: 132,
+                          child: ListView.separated(
+                            padding: EdgeInsets.symmetric(horizontal: hPad),
+                            scrollDirection: Axis.horizontal,
+                            itemCount: cont.length,
+                            separatorBuilder: (_, __) => const SizedBox(width: 12),
+                            itemBuilder: (c, i) => _ContinueCard(key: ValueKey(cont[i].id), store: store, book: cont[i], onOpen: () => _open(cont[i])),
+                          ),
+                        ),
+                      ),
+                    ],
+                    SliverToBoxAdapter(
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 8),
+                        child: Row(children: [
+                          for (final (v, l) in const [('all', 'All'), ('reading', 'Reading'), ('finished', 'Finished'), ('ebook', 'Ebooks'), ('pdf', 'PDF')])
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: FilterChip(label: Text(l), selected: _filter == v, onSelected: (_) => setState(() => _filter = v)),
+                            ),
+                        ]),
+                      ),
                     ),
-                    itemCount: books.length,
-                    itemBuilder: (c, i) => _BookTile(
-                      store: store,
-                      book: books[i],
-                      onOpen: () => Navigator.of(context).push(readerRoute(store, books[i])),
-                      onRemove: () => _confirmRemove(context, books[i]),
-                    ),
-                  );
+                    if (books.isEmpty)
+                      const SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: Center(child: Padding(padding: EdgeInsets.all(32), child: Text('Nothing matches. Try another filter or search.'))),
+                      )
+                    else
+                      SliverPadding(
+                        padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 112),
+                        sliver: SliverGrid.builder(
+                          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: cols,
+                            mainAxisExtent: tileH,
+                            crossAxisSpacing: gap,
+                            mainAxisSpacing: gap,
+                          ),
+                          itemCount: books.length,
+                          itemBuilder: (c, i) => _BookTile(
+                            key: ValueKey(books[i].id),
+                            store: store,
+                            book: books[i],
+                            onOpen: () => _open(books[i]),
+                            onRemove: () => _confirmRemove(context, books[i]),
+                          ),
+                        ),
+                      ),
+                  ]);
                 }),
         );
       },
@@ -233,8 +341,63 @@ class _WebLibrary extends StatelessWidget {
   }
 }
 
+class _Header extends StatelessWidget {
+  const _Header(this.text, this.hPad);
+  final String text;
+  final double hPad;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: EdgeInsets.fromLTRB(hPad, 20, hPad, 8),
+        child: Text(text, style: Theme.of(context).textTheme.titleSmall?.copyWith(color: Theme.of(context).colorScheme.primary)),
+      );
+}
+
+/// Same card as the Android library's Continue row.
+class _ContinueCard extends StatelessWidget {
+  const _ContinueCard({super.key, required this.store, required this.book, required this.onOpen});
+  final WebStore store;
+  final WebBook book;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final pct = (book.progress.clamp(0.0, 1.0) * 100).round();
+    return SizedBox(
+      width: 300,
+      child: Card(
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        child: InkWell(
+          onTap: onOpen,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
+            child: Row(children: [
+              SizedBox(width: 64, child: _Cover(store: store, book: book)),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(book.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: t.textTheme.titleSmall?.copyWith(fontFamily: 'serif')),
+                  const SizedBox(height: 2),
+                  Text(book.author, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.onSurfaceVariant)),
+                  const Spacer(),
+                  Row(children: [
+                    Expanded(child: LinearProgressIndicator(value: book.progress.clamp(0.0, 1.0).toDouble(), minHeight: 4)),
+                    const SizedBox(width: 8),
+                    Text('$pct%', style: t.textTheme.labelSmall),
+                  ]),
+                ]),
+              ),
+              IconButton.filledTonal(tooltip: 'Resume reading', icon: const Icon(Icons.play_arrow_rounded), onPressed: onOpen),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _BookTile extends StatelessWidget {
-  const _BookTile({required this.store, required this.book, required this.onOpen, required this.onRemove});
+  const _BookTile({super.key, required this.store, required this.book, required this.onOpen, required this.onRemove});
   final WebStore store;
   final WebBook book;
   final VoidCallback onOpen;
@@ -290,9 +453,10 @@ class _BookTile extends StatelessWidget {
 }
 
 class _Cover extends StatefulWidget {
-  const _Cover({required this.store, required this.book});
+  const _Cover({required this.store, required this.book, this.shadow = false});
   final WebStore store;
   final WebBook book;
+  final bool shadow;
 
   @override
   State<_Cover> createState() => _CoverState();
@@ -319,12 +483,9 @@ class _CoverState extends State<_Cover> {
     );
     return AspectRatio(
       aspectRatio: 2 / 3,
-      child: DecoratedBox(
-        position: DecorationPosition.foreground,
-        decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), border: Border.all(color: scheme.outlineVariant)),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: _bytes == null
+      child: CoverFrame(
+        shadow: widget.shadow,
+        child: _bytes == null
               ? placeholder
               : FutureBuilder<Uint8List?>(
                   future: _bytes,
@@ -332,7 +493,6 @@ class _CoverState extends State<_Cover> {
                       ? (snap.connectionState == ConnectionState.done ? placeholder : ColoredBox(color: scheme.surfaceContainerHighest))
                       : Image.memory(snap.data!, fit: BoxFit.cover, gaplessPlayback: true, cacheWidth: 360),
                 ),
-        ),
       ),
     );
   }
@@ -374,7 +534,9 @@ class _EmptyLibrary extends StatelessWidget {
               style: t.textTheme.bodyMedium?.copyWith(color: t.colorScheme.onSurfaceVariant, height: 1.5),
             ),
             const SizedBox(height: 16),
-            OutlinedButton.icon(
+            FilledButton.icon(
+              // Amber: making something (DESIGN.md).
+              style: FilledButton.styleFrom(backgroundColor: t.colorScheme.tertiaryContainer, foregroundColor: t.colorScheme.onTertiaryContainer),
               onPressed: () => Navigator.of(context).push(audiobookRoute(AudiobookSource.sample())),
               icon: const Icon(Icons.graphic_eq),
               label: const Text('Generate a sample audiobook'),
@@ -413,7 +575,7 @@ class _WebSettings extends StatelessWidget {
                 leading: const Icon(Icons.palette_outlined),
                 title: const Text('App theme'),
                 trailing: DropdownButton<String>(
-                  value: store.setting('appTheme', 'black'),
+                  value: store.setting('appTheme', 'dark'),
                   underline: const SizedBox.shrink(),
                   items: [for (final (v, l) in appThemes) DropdownMenuItem(value: v, child: Text(l))],
                   onChanged: (v) => store.setSetting('appTheme', v!),

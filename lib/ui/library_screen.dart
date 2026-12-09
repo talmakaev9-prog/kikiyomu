@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../audio/player_screen.dart';
 import '../core/models.dart';
 import '../core/native.dart';
 import '../import/importer.dart';
+import '../reader/reader_screen.dart';
 import 'add_story_sheet.dart';
 import 'book_page.dart';
 import 'widgets.dart';
@@ -140,6 +142,21 @@ class _LibraryScreenState extends State<LibraryScreen> {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => BookPage(bookId: b.id)));
   }
 
+  /// Straight back in: the reader at the saved spot, or the player.
+  Future<void> _resume(Book b) async {
+    final ab = app.audio.audiobookForBook(b.id);
+    if (b.isAudio) {
+      if (ab == null) {
+        _open(b); // nothing to play: show the book page
+        return;
+      }
+      await app.player.openAudiobook(ab);
+      if (mounted) Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlayerScreen(audiobook: ab)));
+    } else if (mounted) {
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => ReaderScreen(book: b)));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -214,20 +231,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
               const SliverToBoxAdapter(child: SectionHeader('Continue')),
               SliverToBoxAdapter(
                 child: SizedBox(
-                  height: 190,
-                  child: ListView.builder(
-                    padding: EdgeInsets.symmetric(horizontal: hPad - 6),
+                  height: 132,
+                  child: ListView.separated(
+                    padding: EdgeInsets.symmetric(horizontal: hPad),
                     scrollDirection: Axis.horizontal,
                     itemCount: cont.length,
-                    itemExtent: 132,
-                    itemBuilder: (c, i) => Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(8),
-                        onTap: () => _open(cont[i]),
-                        child: BookCover(book: cont[i], width: 120, heroTag: 'cover-c-${cont[i].id}'),
-                      ),
-                    ),
+                    separatorBuilder: (_, __) => const SizedBox(width: 12),
+                    itemBuilder: (c, i) => _ContinueCard(book: cont[i], onOpen: () => _open(cont[i]), onResume: () => _resume(cont[i])),
                   ),
                 ),
               ),
@@ -327,6 +337,56 @@ class _LibraryScreenState extends State<LibraryScreen> {
           }),
         );
       },
+    );
+  }
+}
+
+/// A book in progress: cover, title, how far, and a Resume button that skips
+/// the book page.
+class _ContinueCard extends StatelessWidget {
+  const _ContinueCard({required this.book, required this.onOpen, required this.onResume});
+  final Book book;
+  final VoidCallback onOpen;
+  final VoidCallback onResume;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final s = t.colorScheme;
+    final pct = (book.progress.clamp(0.0, 1.0) * 100).round();
+    return SizedBox(
+      width: 300,
+      child: Card(
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        child: InkWell(
+          onTap: onOpen,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
+            child: Row(children: [
+              BookCover(book: book, width: 64, showBadges: false, heroTag: 'cover-c-${book.id}'),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Text(book.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: t.textTheme.titleSmall?.copyWith(fontFamily: 'serif')),
+                  const SizedBox(height: 2),
+                  Text(book.author, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.textTheme.bodySmall?.copyWith(color: s.onSurfaceVariant)),
+                  const Spacer(),
+                  Row(children: [
+                    Expanded(child: LinearProgressIndicator(value: book.progress.clamp(0.0, 1.0).toDouble(), minHeight: 4)),
+                    const SizedBox(width: 8),
+                    Text('$pct%', style: t.textTheme.labelSmall),
+                  ]),
+                ]),
+              ),
+              IconButton.filledTonal(
+                tooltip: book.isAudio ? 'Resume listening' : 'Resume reading',
+                icon: Icon(book.isAudio ? Icons.headphones : Icons.play_arrow_rounded),
+                onPressed: onResume,
+              ),
+            ]),
+          ),
+        ),
+      ),
     );
   }
 }

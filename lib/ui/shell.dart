@@ -4,10 +4,10 @@ import '../audio/mini_player.dart';
 import 'library_screen.dart';
 import 'queue_screen.dart';
 import 'settings_screen.dart';
+import 'fade_stack.dart';
 import 'theme.dart';
-import 'words_screen.dart';
 
-/// Four tabs (Library, Queue, Words, Settings).
+/// Three tabs (Library, Queue, Settings). Saved words live in Settings.
 ///
 /// * compact  (< 600dp): bottom navigation bar, mini-player above it.
 /// * medium   (>= 600dp): navigation rail with labels.
@@ -26,12 +26,11 @@ class _AppShellState extends State<AppShell> {
   static const _destinations = [
     (Icons.local_library_outlined, Icons.local_library, 'Library'),
     (Icons.queue_music_outlined, Icons.queue_music, 'Queue'),
-    (Icons.translate_outlined, Icons.translate, 'Words'),
     (Icons.settings_outlined, Icons.settings, 'Settings'),
   ];
 
   // Built once: IndexedStack keeps each tab's scroll position and state.
-  static const _pages = [LibraryScreen(), QueueScreen(), WordsScreen(), SettingsScreen()];
+  static const _pages = [LibraryScreen(), QueueScreen(), SettingsScreen()];
 
   void _select(int i) {
     if (i != _index) setState(() => _index = i);
@@ -41,7 +40,7 @@ class _AppShellState extends State<AppShell> {
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, box) {
       final size = WindowClass.of(box.maxWidth);
-      final pages = IndexedStack(index: _index, children: _pages);
+      final pages = FadeIndexedStack(index: _index, children: _pages);
       if (size == WindowClass.compact) {
         return Scaffold(
           body: pages,
@@ -81,10 +80,11 @@ class _AppShellState extends State<AppShell> {
               ],
             ),
             VerticalDivider(width: 1, color: Theme.of(context).colorScheme.outlineVariant),
-            Expanded(child: Column(children: [Expanded(child: pages), const MiniPlayer()])),
+            Expanded(child: Column(children: [Expanded(child: pages), const MiniPlayer(insetBottom: true)])),
           ]),
         ),
       );
     });
   }
 }
+

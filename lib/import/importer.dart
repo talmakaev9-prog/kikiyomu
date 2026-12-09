@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 
 import '../app_state.dart';
+import '../audio/audiobook_pack.dart';
 import '../core/cover_gen.dart';
 import '../core/models.dart';
 import '../core/paths.dart';
@@ -48,6 +49,12 @@ class Importer {
 
   Future<ImportResult> importFile(String srcPath, {bool inPlace = false, String? languageHint}) async {
     try {
+      // An exported audiobook ZIP (would otherwise be taken for an EPUB).
+      if (await AudiobookPack.isPack(srcPath)) {
+        final r = await AudiobookPack(app).import(srcPath);
+        if (!inPlace) await _deleteIfIncoming(srcPath); // a shared ZIP's temporary copy
+        return r;
+      }
       final fmt = await detectFormat(srcPath);
       switch (fmt) {
         case DetectedFormat.kfx:

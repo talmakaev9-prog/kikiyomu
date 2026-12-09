@@ -15,6 +15,7 @@ import '../core/native.dart';
 import '../core/settings.dart';
 import '../tts/engine.dart';
 import 'engine_badge.dart';
+import 'words_screen.dart';
 import '../tts/kokoro_remote.dart';
 import '../tts/model_manager.dart';
 import '../tts/server_auth.dart';
@@ -39,7 +40,7 @@ class SettingsScreen extends StatelessWidget {
       appBar: AppBar(title: const Text('Settings')),
       body: ListenableBuilder(
         listenable: app.settings,
-        builder: (context, _) => ListView(children: [
+        builder: (context, _) => Readable(child: ListView(children: [
           const SectionHeader('Library'),
           ListTile(
             leading: const Icon(Icons.folder_outlined),
@@ -118,6 +119,12 @@ class SettingsScreen extends StatelessWidget {
             subtitle: Text('${app.dict.list().length} installed'),
             onTap: () => push(const DictionariesPage()),
           ),
+          ListTile(
+            leading: const Icon(Icons.translate_outlined),
+            title: const Text('Saved words'),
+            subtitle: const Text('Words you saved while reading; export for Anki'),
+            onTap: () => push(const WordsScreen()),
+          ),
           SwitchListTile(
             secondary: const Icon(Icons.public),
             title: const Text('Online lookup (Wiktionary)'),
@@ -188,7 +195,7 @@ class SettingsScreen extends StatelessWidget {
             title: const Text('Licences and attributions'),
             onTap: () => push(const _AboutPage()),
           ),
-        ]),
+        ])),
       ),
     );
   }
@@ -484,7 +491,7 @@ class _TtsSettingsPageState extends State<TtsSettingsPage> {
         builder: (context, _) {
           final profiles = app.voices.list();
           final defaults = app.settings.get<Map>('voiceForLang');
-          return ListView(children: [
+          return Readable(child: ListView(children: [
             ListTile(
               leading: const Icon(Icons.hub_outlined),
               title: const Text('TTS providers'),
@@ -650,7 +657,7 @@ class _TtsSettingsPageState extends State<TtsSettingsPage> {
               onChanged: (v) => app.settings.set('deleteChunkCache', v),
             ),
             const SizedBox(height: 32),
-          ]);
+          ]));
         },
       ),
     );
@@ -867,7 +874,7 @@ class StorySitesPage extends StatelessWidget {
         listenable: app.settings,
         builder: (context, _) {
           final recipes = SiteRecipe.loadAll(app.paths.recipes);
-          return ListView(children: [
+          return Readable(child: ListView(children: [
             const SectionHeader('Archive of Our Own'),
             ListTile(
               leading: const Icon(Icons.login),
@@ -986,7 +993,7 @@ class StorySitesPage extends StatelessWidget {
               title: const Text('Recipes folder'),
               subtitle: Text(app.paths.recipes),
             ),
-          ]);
+          ]));
         },
       ),
     );
@@ -1030,7 +1037,7 @@ class _DictionariesPageState extends State<DictionariesPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('Dictionaries')),
       floatingActionButton: FloatingActionButton.extended(onPressed: _import, icon: const Icon(Icons.add), label: const Text('Import')),
-      body: ListView(children: [
+      body: Readable(child: ListView(children: [
         if (_status != null) ListTile(leading: const Icon(Icons.info_outline), title: Text(_status!)),
         if (dicts.isEmpty)
           const Padding(
@@ -1062,7 +1069,7 @@ class _DictionariesPageState extends State<DictionariesPage> {
             ),
           ),
         const SizedBox(height: 80),
-      ]),
+      ])),
     );
   }
 }
@@ -1168,7 +1175,7 @@ class _BackupPageState extends State<BackupPage> {
         title: const Text('Backup and restore'),
         bottom: _busy ? const PreferredSize(preferredSize: Size.fromHeight(2), child: LinearProgressIndicator(minHeight: 2)) : null,
       ),
-      body: ListView(children: [
+      body: Readable(child: ListView(children: [
         const SectionHeader('Always included'),
         const ListTile(
           leading: Icon(Icons.check),
@@ -1201,7 +1208,7 @@ class _BackupPageState extends State<BackupPage> {
           ]),
         ),
         if (_status != null) Padding(padding: const EdgeInsets.all(16), child: Text(_status!)),
-      ]),
+      ])),
     );
   }
 }
@@ -1237,7 +1244,7 @@ class _StoragePageState extends State<_StoragePage> {
       appBar: AppBar(title: const Text('Storage')),
       body: u == null
           ? const Center(child: CircularProgressIndicator())
-          : ListView(children: [
+          : Readable(child: ListView(children: [
               for (final e in u.entries)
                 ListTile(
                   title: Text(e.key),
@@ -1265,7 +1272,7 @@ class _StoragePageState extends State<_StoragePage> {
                   },
                 ),
               ),
-            ]),
+            ])),
     );
   }
 }
@@ -1279,7 +1286,7 @@ class _AboutPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Licences and attributions')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
+      body: Readable(child: ListView(padding: const EdgeInsets.all(16), children: [
         const Text('BookHeaven 0.1.0', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
         const SizedBox(height: 12),
         for (final m in ModelManager.all) ...[
@@ -1299,7 +1306,7 @@ class _AboutPage extends StatelessWidget {
         const Text('BookHeaven never removes DRM. Kindle KFX and DRM-protected files are declined.'),
         const SizedBox(height: 20),
         OutlinedButton(onPressed: () => showLicensePage(context: context, applicationName: 'BookHeaven'), child: const Text('Open-source licences')),
-      ]),
+      ])),
     );
   }
 }

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../core/cover_thumbs.dart';
 import '../core/models.dart';
+import 'cover_frame.dart';
 
 String formatBytes(int b) {
   if (b < 1024) return '$b B';
@@ -35,11 +36,14 @@ String langName(String code) => languageNames[code] ?? code.toUpperCase();
 
 /// 2:3 cover with a hairline edge; placeholder while loading or when missing.
 class BookCover extends StatelessWidget {
-  const BookCover({super.key, required this.book, this.width, this.showBadges = true, this.heroTag});
+  const BookCover({super.key, required this.book, this.width, this.showBadges = true, this.heroTag, this.shadow = false});
   final Book book;
   final double? width;
   final bool showBadges;
   final Object? heroTag;
+
+  /// A soft shadow under the cover: for single large covers, not grid tiles.
+  final bool shadow;
 
   @override
   Widget build(BuildContext context) {
@@ -85,16 +89,7 @@ class BookCover extends StatelessWidget {
         child: AspectRatio(
           aspectRatio: 2 / 3,
           child: Stack(fit: StackFit.expand, children: [
-            // A 1px edge instead of a blurred shadow: blurs are re-rasterised
-            // for every tile while scrolling and were the main grid jank.
-            DecoratedBox(
-              position: DecorationPosition.foreground,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.8)),
-              ),
-              child: ClipRRect(borderRadius: BorderRadius.circular(8), child: img),
-            ),
+            CoverFrame(shadow: shadow, child: img),
             if (showBadges) ...[
               if (book.progress > 0 && !book.finished)
                 Positioned(
@@ -117,7 +112,7 @@ class BookCover extends StatelessWidget {
                 top: 6,
                 child: Row(children: [
                   if (book.isAudio || book.hasAudio) _badge(context, Icons.headphones),
-                  if (book.hasNewChapters) _badge(context, null, label: 'NEW'),
+                  if (book.hasNewChapters) _badge(context, null, label: 'NEW', amber: true),
                 ]),
               ),
             ],
@@ -127,17 +122,31 @@ class BookCover extends StatelessWidget {
     );
   }
 
-  Widget _badge(BuildContext context, IconData? icon, {String? label}) {
+  Widget _badge(BuildContext context, IconData? icon, {String? label, bool amber = false}) {
     final scheme = Theme.of(context).colorScheme;
+    final bg = amber ? scheme.tertiaryContainer : scheme.primary;
+    final fg = amber ? scheme.onTertiaryContainer : scheme.onPrimary;
     return Container(
       margin: const EdgeInsets.only(right: 4),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-      decoration: BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(8)),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(8)),
       child: icon != null
-          ? Icon(icon, size: 14, color: scheme.onPrimary)
-          : Text(label!, style: TextStyle(color: scheme.onPrimary, fontSize: 10, fontWeight: FontWeight.w700)),
+          ? Icon(icon, size: 14, color: fg)
+          : Text(label!, style: TextStyle(color: fg, fontSize: 10, fontWeight: FontWeight.w700)),
     );
   }
+}
+
+/// Keeps a list or form at most [max] wide and centred on tablets; phones
+/// are unaffected.
+class Readable extends StatelessWidget {
+  const Readable({super.key, required this.child, this.max = 760});
+  final Widget child;
+  final double max;
+
+  @override
+  Widget build(BuildContext context) =>
+      Align(alignment: Alignment.topCenter, child: ConstrainedBox(constraints: BoxConstraints(maxWidth: max), child: child));
 }
 
 class EmptyState extends StatelessWidget {

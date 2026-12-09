@@ -7,6 +7,8 @@ import 'package:just_audio/just_audio.dart';
 import '../app_state.dart';
 import '../core/models.dart';
 import '../reader/reader_screen.dart';
+import '../ui/cover_frame.dart';
+import '../ui/theme.dart';
 import 'audio_library.dart';
 import 'player_service.dart';
 
@@ -202,14 +204,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
           return Scaffold(appBar: AppBar(), body: const Center(child: Text('Nothing is playing.')));
         }
         _loadScheme(np.coverPath);
-        final scheme = _scheme ?? Theme.of(context).colorScheme;
+        final appTheme = Theme.of(context);
+        final oled = isOled(appTheme);
+        final cover = _scheme;
+        final scheme = cover == null ? appTheme.colorScheme : (oled ? oledScheme(cover) : cover);
         final book = np.bookId == null ? null : app.library.bookById(np.bookId!);
         final canRead = book != null && !book.isAudio;
         final hasTiming = np.audiobook.generated && app.audio.timing(np.audiobook).isNotEmpty;
-        return Theme(
-          data: Theme.of(context).copyWith(colorScheme: scheme),
+        // Fades from the app's colours to the cover's once they are worked out.
+        return AnimatedTheme(
+          duration: motion(context, 280),
+          curve: kEase,
+          data: cover == null ? appTheme : themeFrom(scheme, oled: oled),
           child: Scaffold(
-            backgroundColor: Color.alphaBlend(scheme.primary.withValues(alpha: 0.10), scheme.surface),
+            backgroundColor: oled ? Colors.black : Color.alphaBlend(scheme.primary.withValues(alpha: 0.10), scheme.surface),
             appBar: AppBar(
               backgroundColor: Colors.transparent,
               leading: IconButton(icon: const Icon(Icons.keyboard_arrow_down), tooltip: 'Close', onPressed: () => Navigator.pop(context)),
@@ -226,28 +234,25 @@ class _PlayerScreenState extends State<PlayerScreen> {
               ],
             ),
             body: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: Column(
-                  children: [
-                    Expanded(
-                      child: _readAlong && hasTiming
+              child: LayoutBuilder(builder: (context, box) {
+                final Widget art = _readAlong && hasTiming
                           ? _ReadAlong(audiobook: np.audiobook)
                           : Center(
                               child: Hero(
                                 tag: 'cover-${np.bookId}',
                                 child: AspectRatio(
                                   aspectRatio: 2 / 3,
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(16),
+                                  child: CoverFrame(
+                                    shadow: true,
+                                    radius: 16,
                                     child: np.coverPath != null
                                         ? Image.file(File(np.coverPath!), fit: BoxFit.cover)
                                         : Container(color: scheme.primaryContainer, child: const Icon(Icons.headphones, size: 96)),
                                   ),
                                 ),
                               ),
-                            ),
-                    ),
+                            );
+                final controls = Column(mainAxisSize: MainAxisSize.min, children: [
                     const SizedBox(height: 16),
                     Text(np.title, style: Theme.of(context).textTheme.titleLarge, textAlign: TextAlign.center, maxLines: 2),
                     ValueListenableBuilder<int>(
@@ -300,9 +305,30 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       ],
                     ),
                     const SizedBox(height: 12),
-                  ],
-                ),
-              ),
+                ]);
+                // Landscape (tablets, and phones on their side): cover or read-along
+                // beside the controls, which scroll if the window is short.
+                if (box.maxWidth > box.maxHeight) {
+                  return Row(children: [
+                    Expanded(child: Padding(padding: const EdgeInsets.fromLTRB(24, 8, 8, 16), child: art)),
+                    SizedBox(
+                      width: box.maxWidth >= 840 ? 460 : box.maxWidth * 0.55,
+                      child: Center(
+                        child: SingleChildScrollView(padding: const EdgeInsets.symmetric(horizontal: 24), child: controls),
+                      ),
+                    ),
+                  ]);
+                }
+                return Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 640),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: Column(children: [Expanded(child: art), controls]),
+                    ),
+                  ),
+                );
+              }),
             ),
           ),
         );
@@ -371,19 +397,35 @@ class _PlayerScreenState extends State<PlayerScreen> {
               icon: const Icon(Icons.skip_previous),
               onPressed: () => ps.goToChapter(ps.chapterIndex.value - 1),
             ),
-            IconButton(iconSize: 36, tooltip: 'Back $back seconds', icon: const Icon(Icons.replay), onPressed: () => ps.skip(-back)),
+            IconButton(
+              iconSize: 36,
+              tooltip: 'Back $back seconds',
+              icon: Icon(switch (back) { 5 => Icons.replay_5, 10 => Icons.replay_10, 30 => Icons.replay_30, _ => Icons.replay }),
+              onPressed: () => ps.skip(-back),
+            ),
             SizedBox(
               width: 80,
               height: 80,
               child: FilledButton(
                 style: FilledButton.styleFrom(shape: const CircleBorder(), padding: EdgeInsets.zero),
                 onPressed: ps.togglePlay,
-                child: loading
-                    ? const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 3))
-                    : Icon(playing ? Icons.pause : Icons.play_arrow, size: 44, semanticLabel: playing ? 'Pause' : 'Play'),
+                child: AnimatedSwitcher(
+                  duration: motion(context, 180),
+                  transitionBuilder: (child, a) => ScaleTransition(scale: Tween(begin: 0.7, end: 1.0).animate(a), child: FadeTransition(opacity: a, child: child)),
+                  child: loading
+                      ? const SizedBox(key: ValueKey('load'), width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 3))
+                      : Icon(playing ? Icons.pause : Icons.play_arrow,
+                          key: ValueKey(playing), size: 44, semanticLabel: playing ? 'Pause' : 'Play'),
+                ),
               ),
             ),
-            IconButton(iconSize: 36, tooltip: 'Forward $fwd seconds', icon: const Icon(Icons.forward_30), onPressed: () => ps.skip(fwd)),
+            IconButton(
+              iconSize: 36,
+              tooltip: 'Forward $fwd seconds',
+              // The old icon always said 30, whatever the setting.
+              icon: Icon(switch (fwd) { 5 => Icons.forward_5, 10 => Icons.forward_10, 30 => Icons.forward_30, _ => Icons.fast_forward }),
+              onPressed: () => ps.skip(fwd),
+            ),
             IconButton(
               iconSize: 32,
               tooltip: 'Next chapter',
@@ -431,7 +473,7 @@ class _ReadAlongState extends State<_ReadAlong> {
           _lastIdx = curIdx;
           WidgetsBinding.instance.addPostFrameCallback((_) {
             final ctx = _keys[curIdx]?.currentContext;
-            if (ctx != null) Scrollable.ensureVisible(ctx, alignment: 0.35, duration: const Duration(milliseconds: 250));
+            if (ctx != null && mounted) Scrollable.ensureVisible(ctx, alignment: 0.35, duration: motion(context, 250), curve: kEase);
           });
         }
         final theme = Theme.of(context);

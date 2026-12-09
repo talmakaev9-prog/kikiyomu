@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
 import '../app_state.dart';
+import '../audio/audiobook_pack.dart';
 import '../audio/player_screen.dart';
 import '../core/models.dart';
 import '../core/native.dart';
@@ -11,6 +12,7 @@ import '../epub/epub.dart';
 import '../reader/reader_screen.dart';
 import '../tts/scheduler.dart';
 import 'generate_sheet.dart';
+import 'theme.dart';
 import 'widgets.dart';
 
 /// The hub: read, listen or start a generation.
@@ -31,19 +33,30 @@ class _BookPageState extends State<BookPage> {
   void initState() {
     super.initState();
     final b = app.library.bookById(widget.bookId);
-    if (b != null) {
-      _loadScheme(b);
-      _loadToc(b);
-    }
+    if (b != null) _loadToc(b);
   }
 
-  Future<void> _loadScheme(Book b) async {
+  Brightness? _schemeFor;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The cover's colours in the app's brightness (not the phone's), and again
+    // if the theme changes while the page is open.
+    final br = Theme.of(context).brightness;
+    if (br == _schemeFor) return;
+    _schemeFor = br;
+    final b = app.library.bookById(widget.bookId);
+    if (b != null) _loadScheme(b, br);
+  }
+
+  Future<void> _loadScheme(Book b, Brightness brightness) async {
     final cp = app.library.coverPath(b);
     if (cp == null || !File(cp).existsSync()) return;
     try {
-      final brightness = WidgetsBinding.instance.platformDispatcher.platformBrightness;
       final s = await ColorScheme.fromImageProvider(provider: FileImage(File(cp)), brightness: brightness);
-      if (mounted) setState(() => _scheme = s);
+      // A newer load (theme changed meanwhile) wins.
+      if (mounted && brightness == _schemeFor) setState(() => _scheme = s);
     } catch (_) {}
   }
 
@@ -113,6 +126,25 @@ class _BookPageState extends State<BookPage> {
     await Native.saveFile(path, p.basename(path), mimeType: 'text/markdown');
   }
 
+  /// A ZIP anyone can unzip and play; BookHeaven imports it with read-along.
+  Future<void> _exportAudiobook(Book b) async {
+    toast(context, 'Preparing the audiobook ZIP…');
+    String? path;
+    try {
+      path = await AudiobookPack(app).export(b);
+      final ok = await Native.saveFile(path, p.basename(path), mimeType: 'application/zip');
+      if (mounted && ok) toast(context, 'Audiobook exported');
+    } catch (e) {
+      if (mounted) toast(context, 'Export failed: $e');
+    } finally {
+      if (path != null) {
+        try {
+          await File(path).delete();
+        } catch (_) {}
+      }
+    }
+  }
+
   Future<void> _delete(Book b) async {
     final ok = await confirm(context, 'Remove "${b.title}"?',
         'The book file, its generated audiobook, progress and bookmarks are deleted from the library folder.',
@@ -157,7 +189,11 @@ class _BookPageState extends State<BookPage> {
       builder: (context, _) {
         final b = app.library.bookById(widget.bookId);
         if (b == null) return const Scaffold(body: Center(child: Text('Book removed')));
-        final scheme = _scheme ?? Theme.of(context).colorScheme;
+        final appTheme = Theme.of(context);
+        final oled = isOled(appTheme);
+        final cover = _scheme;
+        final scheme = cover == null ? appTheme.colorScheme : (oled ? oledScheme(cover) : cover);
+        final bg = oled ? Colors.black : Color.alphaBlend(scheme.primary.withValues(alpha: 0.06), scheme.surface);
         final ab = app.audio.audiobookForBook(b.id);
         final job = app.tts.activeJobForBook(b.id);
         final parts = job != null ? app.tts.encodedParts(b.id) : const <AudioChapter>[];
@@ -166,12 +202,15 @@ class _BookPageState extends State<BookPage> {
         // No audiobooks from PDFs: their text (page layout, headers, columns)
         // does not read aloud well.
         final canGen = !b.isAudio && !b.isPdf && canGenerateLanguage(b.language);
-        return Theme(
-          data: Theme.of(context).copyWith(colorScheme: scheme),
+        // Fades from the app's colours to the cover's once they are worked out.
+        return AnimatedTheme(
+          duration: motion(context, 280),
+          curve: kEase,
+          data: cover == null ? appTheme : themeFrom(scheme, oled: oled),
           child: Builder(builder: (context) {
             final t = Theme.of(context);
             return Scaffold(
-              backgroundColor: Color.alphaBlend(scheme.primary.withValues(alpha: 0.08), scheme.surface),
+              backgroundColor: bg,
               appBar: AppBar(
                 backgroundColor: Colors.transparent,
                 actions: [
@@ -184,6 +223,8 @@ class _BookPageState extends State<BookPage> {
                           _exportNotes(b);
                         case 'pron':
                           _pronunciations(b);
+                        case 'export_audio':
+                          _exportAudiobook(b);
                         case 'delete_audio':
                           confirmDeleteAudiobook(context, b);
                         case 'finished':
@@ -196,6 +237,8 @@ class _BookPageState extends State<BookPage> {
                       const PopupMenuItem(value: 'edit', child: Text('Edit details')),
                       if (annotations.isNotEmpty) const PopupMenuItem(value: 'notes', child: Text('Export notes as Markdown')),
                       if (!b.isAudio && !b.isPdf) const PopupMenuItem(value: 'pron', child: Text('Pronunciations for audio')),
+                      if (AudiobookPack(app).audioFile(b) != null)
+                        const PopupMenuItem(value: 'export_audio', child: Text('Export audiobook (.zip)')),
                       if (ab != null && !b.isAudio) const PopupMenuItem(value: 'delete_audio', child: Text('Delete audiobook')),
                       PopupMenuItem(value: 'finished', child: Text(b.finished ? 'Mark as unread' : 'Mark as finished')),
                       const PopupMenuItem(value: 'delete', child: Text('Delete')),
@@ -203,15 +246,18 @@ class _BookPageState extends State<BookPage> {
                   ),
                 ],
               ),
-              body: DefaultTabController(
-                length: 3,
-                child: NestedScrollView(
-                  headerSliverBuilder: (c, _) => [
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-                        child: Column(children: [
-                          Center(child: BookCover(book: b, width: 180, showBadges: false, heroTag: 'cover-${b.id}')),
+              body: LayoutBuilder(builder: (context, box) {
+                final tabs = TabBar(tabs: [
+                          const Tab(text: 'Chapters'),
+                          Tab(text: 'Notes (${annotations.length})'),
+                          const Tab(text: 'Details'),
+                        ]);
+                final header = AnimatedSize(
+                  duration: motion(context, 240),
+                  curve: kEase,
+                  alignment: Alignment.topCenter,
+                  child: Column(children: [
+                          Center(child: BookCover(book: b, width: 180, showBadges: false, heroTag: 'cover-${b.id}', shadow: true)),
                           const SizedBox(height: 16),
                           Text(b.title, style: t.textTheme.headlineSmall, textAlign: TextAlign.center),
                           const SizedBox(height: 4),
@@ -229,11 +275,17 @@ class _BookPageState extends State<BookPage> {
                           const SizedBox(height: 12),
                           Wrap(spacing: 12, runSpacing: 8, alignment: WrapAlignment.center, children: [
                             if (!b.isAudio)
-                              FilledButton.icon(onPressed: () => _read(b), icon: const Icon(Icons.menu_book), label: const Text('Read')),
+                              FilledButton.icon(
+                                onPressed: () => _read(b),
+                                icon: const Icon(Icons.menu_book),
+                                label: Text(b.progress > 0 && !b.finished ? 'Continue · ${(b.progress * 100).round()}%' : 'Read'),
+                              ),
                             if (ab != null)
                               FilledButton.tonalIcon(onPressed: () => _listen(b), icon: const Icon(Icons.headphones), label: const Text('Listen')),
                             if (!b.isAudio && !b.isPdf && job == null)
                               OutlinedButton.icon(
+                                // Amber: the one "make something" action on the page.
+                                style: ab == null ? OutlinedButton.styleFrom(backgroundColor: scheme.tertiaryContainer, foregroundColor: scheme.onTertiaryContainer, side: BorderSide.none) : null,
                                 onPressed: canGen
                                     ? () => showGenerateSheet(context, b)
                                     : () => showDialog(
@@ -290,28 +342,52 @@ class _BookPageState extends State<BookPage> {
                               ),
                             ]),
                           ],
+                ]));
+                final views = TabBarView(children: [_chapters(b, ab), _notes(b, annotations), _details(b, src)]);
+                // Tablets: cover, actions and progress stay in view on the left.
+                if (box.maxWidth >= 900) {
+                  return DefaultTabController(
+                    length: 3,
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      SizedBox(
+                        width: 400,
+                        child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(32, 8, 32, 32), child: header),
+                      ),
+                      VerticalDivider(width: 1, color: scheme.outlineVariant),
+                      Expanded(
+                        child: Column(children: [
+                          Align(alignment: Alignment.centerLeft, child: tabs),
+                          Expanded(child: views),
                         ]),
                       ),
-                    ),
-                    SliverPersistentHeader(
-                      pinned: true,
-                      delegate: _TabsHeader(
-                        TabBar(tabs: [
-                          const Tab(text: 'Chapters'),
-                          Tab(text: 'Notes (${annotations.length})'),
-                          const Tab(text: 'Details'),
-                        ]),
-                        Color.alphaBlend(scheme.primary.withValues(alpha: 0.08), scheme.surface),
+                    ]),
+                  );
+                }
+                return DefaultTabController(
+                  length: 3,
+                  child: NestedScrollView(
+                    headerSliverBuilder: (c, _) => [
+                      SliverToBoxAdapter(
+                        // The cover's colour washes down from behind the cover.
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: oled
+                                ? null
+                                : LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [scheme.primaryContainer.withValues(alpha: 0.55), bg],
+                                  ),
+                          ),
+                          child: Padding(padding: const EdgeInsets.fromLTRB(24, 0, 24, 8), child: header),
+                        ),
                       ),
-                    ),
-                  ],
-                  body: TabBarView(children: [
-                    _chapters(b, ab),
-                    _notes(b, annotations),
-                    _details(b, src),
-                  ]),
-                ),
-              ),
+                      SliverPersistentHeader(pinned: true, delegate: _TabsHeader(tabs, bg)),
+                    ],
+                    body: views,
+                  ),
+                );
+              }),
             );
           }),
         );
