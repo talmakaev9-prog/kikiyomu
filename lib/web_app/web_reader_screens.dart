@@ -35,7 +35,7 @@ class _Missing extends StatelessWidget {
             padding: EdgeInsets.all(24),
             child: Text(
               'This book is no longer in this browser\'s storage. The browser may have cleared site data. '
-              'Remove it from the library and add the file again.',
+              'Reload the page to fetch it again.',
               textAlign: TextAlign.center,
             ),
           ),
@@ -254,6 +254,10 @@ class _WebEbookScreenState extends State<WebEbookScreen> {
     _frame?.contentWindow?.postMessage({'bh': 1, ...msg}.jsify(), web.window.location.origin.toJS);
   }
 
+  /// The iframe takes every click over it, even where a sheet is drawn on
+  /// top, so it ignores clicks while one is open.
+  void _frameClicks(bool on) => _frame?.style.pointerEvents = on ? '' : 'none';
+
   void _maybeOpen() {
     if (!_frameReady || _bytes == null || _url != null) return;
     _url = objectUrl(_bytes!);
@@ -320,6 +324,7 @@ class _WebEbookScreenState extends State<WebEbookScreen> {
   }
 
   void _openToc() {
+    _frameClicks(false);
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -342,10 +347,11 @@ class _WebEbookScreenState extends State<WebEbookScreen> {
                 },
               ),
       ),
-    );
+    ).whenComplete(() => _frameClicks(true));
   }
 
   void _openDisplay() {
+    _frameClicks(false);
     showModalBottomSheet<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, setSheet) {
@@ -391,7 +397,7 @@ class _WebEbookScreenState extends State<WebEbookScreen> {
           ),
         );
       }),
-    );
+    ).whenComplete(() => _frameClicks(true));
   }
 
   @override
@@ -419,7 +425,7 @@ class _WebEbookScreenState extends State<WebEbookScreen> {
         ),
         if (_error != null)
           Positioned.fill(
-            child: ColoredBox(
+            child: _OverFrame(child: ColoredBox(
               color: theme.bg,
               child: Center(
                 child: Padding(
@@ -435,7 +441,7 @@ class _WebEbookScreenState extends State<WebEbookScreen> {
                   ]),
                 ),
               ),
-            ),
+            )),
           ),
         AnimatedPositioned(
           duration: motion,
@@ -443,7 +449,7 @@ class _WebEbookScreenState extends State<WebEbookScreen> {
           top: _chrome ? 0 : -140,
           left: 0,
           right: 0,
-          child: ExcludeFocus(
+          child: _OverFrame(child: ExcludeFocus(
             excluding: !_chrome,
             child: Material(
             color: theme.bg,
@@ -473,7 +479,7 @@ class _WebEbookScreenState extends State<WebEbookScreen> {
               ),
             ),
           ),
-          ),
+          )),
         ),
         AnimatedPositioned(
           duration: motion,
@@ -481,7 +487,7 @@ class _WebEbookScreenState extends State<WebEbookScreen> {
           bottom: _chrome ? 0 : -140,
           left: 0,
           right: 0,
-          child: ExcludeFocus(
+          child: _OverFrame(child: ExcludeFocus(
             excluding: !_chrome,
             child: Material(
             color: theme.bg,
@@ -519,9 +525,24 @@ class _WebEbookScreenState extends State<WebEbookScreen> {
               ),
             ),
           ),
-          ),
+          )),
         ),
       ]),
     );
   }
+}
+
+/// On the web an iframe takes the clicks over it, even where Flutter draws
+/// on top, so the reader's bars could not be used (each click turned the page
+/// and hid the bars). A transparent element under [child] takes them back for
+/// Flutter, the same trick as package:pointer_interceptor.
+class _OverFrame extends StatelessWidget {
+  const _OverFrame({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Stack(children: [
+        Positioned.fill(child: HtmlElementView.fromTagName(tagName: 'div', isVisible: false)),
+        child,
+      ]);
 }

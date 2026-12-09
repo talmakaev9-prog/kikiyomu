@@ -52,8 +52,9 @@ There is an experimental browser build (`lib/main_web.dart`, `lib/web_app/`,
 `web/`). It is **not complete**: expect missing features, rough edges and bugs.
 What exists so far:
 
-- Add books by picking or dropping files. They are stored in the browser
-  (IndexedDB) and never uploaded.
+- One sample book, Frankenstein from Project Gutenberg (public domain), in
+  `web/books/frankenstein.epub`. Visitors cannot add their own books; the
+  Android app is for that. Reading position stays in the browser.
 - PDF reading through the same page-layout reader as Android; EPUB, MOBI,
   AZW3, FB2 and CBZ through foliate-js in an iframe.
 - A start on in-browser audiobook generation (`web/tts/kokoro_worker.js`).

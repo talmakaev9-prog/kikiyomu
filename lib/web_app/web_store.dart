@@ -9,6 +9,7 @@ import 'package:pdfrx/pdfrx.dart';
 import 'package:web/web.dart' as web;
 
 import '../epub/epub.dart';
+import 'web_files.dart';
 
 /// One book kept in this browser.
 class WebBook {
@@ -258,6 +259,25 @@ class WebStore extends ChangeNotifier {
     notifyListeners();
     if (added > 0) _requestPersistence();
     return ImportResult(added, skipped, errors);
+  }
+
+  // -------------------------------------------------------------- sample
+
+  /// The browser app's one book, served from web/books/ (Project Gutenberg,
+  /// public domain). Visitors cannot add their own.
+  static const sampleFile = 'frankenstein.epub';
+
+  WebBook? get sample => books.where((b) => b.fileName == sampleFile).firstOrNull;
+
+  /// Adds the sample on first run; later runs keep its reading position.
+  Future<void> ensureSample() async {
+    final s = sample;
+    if (s != null) {
+      if (await bytes(s.id) != null) return;
+      await remove(s); // site data was partly cleared: fetch it again
+    }
+    final data = await fetchBytes('books/$sampleFile');
+    if (data != null) await import([(sampleFile, data)]);
   }
 
   /// Asks the browser not to evict our IndexedDB under storage pressure.
