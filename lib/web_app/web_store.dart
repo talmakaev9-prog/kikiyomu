@@ -170,7 +170,10 @@ class WebStore extends ChangeNotifier {
   /// Persist a progress change; writes are coalesced to one per second.
   void touch(WebBook b) {
     _saveTimer?.cancel();
-    _saveTimer = Timer(const Duration(seconds: 1), _saveCatalogue);
+    _saveTimer = Timer(const Duration(seconds: 1), () {
+      _saveCatalogue();
+      notifyListeners(); // the library shows the new progress when you go back
+    });
   }
 
   List<WebBook> sorted() => [...books]..sort((a, b) => (b.openedAt ?? b.addedAt).compareTo(a.openedAt ?? a.addedAt));
