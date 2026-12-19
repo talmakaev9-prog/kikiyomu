@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
@@ -115,7 +117,7 @@ class _AddStorySheetState extends State<AddStorySheet> {
         if (_loading) const LinearProgressIndicator(),
         if (_error != null) ...[
           Text(_error!, style: TextStyle(color: t.colorScheme.error)),
-          if (_needsBrowser)
+          if (_needsBrowser && !Platform.isLinux)
             TextButton.icon(
               icon: const Icon(Icons.open_in_browser),
               label: const Text('Open in the in-app browser'),

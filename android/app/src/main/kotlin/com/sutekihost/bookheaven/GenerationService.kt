@@ -97,7 +97,7 @@ class GenerationService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val title = intent?.getStringExtra("title") ?: "BookHeaven"
+        val title = intent?.getStringExtra("title") ?: "Kikiyomu"
         val text = intent?.getStringExtra("text") ?: ""
         val n = build(this, title, text, 0, 0)
         if (Build.VERSION.SDK_INT >= 35) {
@@ -110,7 +110,7 @@ class GenerationService : Service() {
         running = true
         if (wakeLock == null) {
             val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "BookHeaven:generation").apply {
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Kikiyomu:generation").apply {
                 setReferenceCounted(false)
                 acquire(6L * 60 * 60 * 1000)
             }

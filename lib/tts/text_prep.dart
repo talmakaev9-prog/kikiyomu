@@ -53,7 +53,7 @@ bool isSeparator(String s) => _sepLine.hasMatch(s.trim());
 
 /// Script-based language of a chunk inside a book of [bookLang].
 String chunkLanguage(String text, String bookLang) {
-  var kana = 0, han = 0, hangul = 0, latin = 0, cyr = 0, deva = 0;
+  var kana = 0, han = 0, hangul = 0, latin = 0, cyr = 0, deva = 0, greek = 0, arab = 0;
   for (final r in text.runes) {
     if (r >= 0x3040 && r <= 0x30FF) {
       kana++;
@@ -67,15 +67,21 @@ String chunkLanguage(String text, String bookLang) {
       cyr++;
     } else if (r >= 0x0900 && r <= 0x097F) {
       deva++;
+    } else if ((r >= 0x0370 && r <= 0x03FF) || (r >= 0x1F00 && r <= 0x1FFF)) {
+      greek++;
+    } else if (r >= 0x0600 && r <= 0x06FF) {
+      arab++;
     }
   }
   if (kana > 0) return 'ja';
   if (hangul > 0) return 'ko';
   if (han > 0) return bookLang == 'ja' ? 'ja' : (bookLang == 'ko' ? 'ko' : 'zh');
   if (deva > latin) return 'hi';
-  if (cyr > latin) return 'ru';
+  if (greek > latin) return 'el';
+  if (arab > latin) return 'ar';
+  if (cyr > latin) return bookLang == 'uk' ? 'uk' : 'ru';
   // A Latin-script passage inside a book in another script: read it in English.
-  if (latin > 12 && const {'ja', 'zh', 'ko', 'hi', 'ru'}.contains(bookLang)) return 'en';
+  if (latin > 12 && const {'ja', 'zh', 'ko', 'hi', 'ru', 'uk', 'el', 'ar'}.contains(bookLang)) return 'en';
   return bookLang.isEmpty ? 'en' : bookLang;
 }
 

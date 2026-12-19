@@ -20,7 +20,7 @@ Future<void> showGenerateSheet(BuildContext context, Book book) => showModalBott
       builder: (ctx) => GenerateSheet(book: book),
     );
 
-/// Where to build (this phone or BookHeaven Server), voice, preview, and an
+/// Where to build (this phone or Kikiyomu Server), voice, preview, and an
 /// estimate of time and size before starting.
 class GenerateSheet extends StatefulWidget {
   const GenerateSheet({super.key, required this.book});
@@ -133,7 +133,7 @@ class _GenerateSheetState extends State<GenerateSheet> {
       messenger.showSnackBar(SnackBar(
         content: Text(ignoring
             ? 'Generation started. Chapter 1 is made first, so you can listen early.'
-            : 'Generation started. For long books, allow BookHeaven to ignore battery optimisation (Settings → Audio).'),
+            : 'Generation started. For long books, allow Kikiyomu to ignore battery optimisation (Settings → Audio).'),
       ));
     } catch (e) {
       setState(() {
@@ -150,7 +150,7 @@ class _GenerateSheetState extends State<GenerateSheet> {
       final messenger = ScaffoldMessenger.of(context);
       Navigator.pop(context);
       messenger.showSnackBar(const SnackBar(
-        content: Text('Sent to the server. You can close BookHeaven: the build keeps going there, '
+        content: Text('Sent to the server. You can close Kikiyomu: the build keeps going there, '
             'and the audiobook is downloaded the next time the app runs.'),
       ));
     } catch (e) {
@@ -210,7 +210,7 @@ class _GenerateSheetState extends State<GenerateSheet> {
                   ? 'Server builds unavailable: ${_health!.unavailableReason}'
                   : _place == 'server'
                       ? 'The whole book is sent to ${app.serverBuilds.ttsHost()} once. The server makes the audio even with '
-                          'the app closed and keeps it 48 hours; BookHeaven downloads it when it next runs.'
+                          'the app closed and keeps it 48 hours; Kikiyomu downloads it when it next runs.'
                       : 'The phone makes the audio (using the engines in your voice profiles).',
           style: t.textTheme.bodySmall,
         ),

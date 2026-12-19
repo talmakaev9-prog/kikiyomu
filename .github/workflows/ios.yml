@@ -1,0 +1,39 @@
+# Builds Kikiyomu for iPhone on a GitHub Mac (no Mac needed at home).
+# Run it from the Actions tab ("Run workflow"); download the .ipa from the run.
+# The .ipa is unsigned: sign it while installing with AltStore/SideStore
+# (free Apple ID, re-sign every 7 days) or with a paid developer account.
+name: iOS build
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.2' # same as the Windows machine; keep them together
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      - run: flutter build ios --release --no-codesign
+
+      - name: Package unsigned .ipa
+        run: |
+          mkdir -p Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qry Kikiyomu-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kikiyomu-ios
+          path: Kikiyomu-unsigned.ipa
+          retention-days: 14

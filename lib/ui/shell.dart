@@ -6,6 +6,7 @@ import 'queue_screen.dart';
 import 'settings_screen.dart';
 import 'fade_stack.dart';
 import 'theme.dart';
+import 'tutorial.dart';
 
 /// Three tabs (Library, Queue, Settings). Saved words live in Settings.
 ///
@@ -22,6 +23,14 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) showTutorialOnce(context);
+    });
+  }
 
   static const _destinations = [
     (Icons.local_library_outlined, Icons.local_library, 'Library'),
@@ -71,7 +80,7 @@ class _AppShellState extends State<AppShell> {
               leading: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 child: extended
-                    ? Text('BookHeaven', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600))
+                    ? Text('Kikiyomu', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600))
                     : const Icon(Icons.auto_stories_outlined),
               ),
               destinations: [

@@ -168,12 +168,12 @@ class Importer {
 
       String? coverRel;
       if (meta.cover != null && meta.cover!.isNotEmpty) {
-        final cp = p.join(p.dirname(destPath), 'cover.${meta.coverExt}');
+        final cp = _coverPathFor(destPath, hash, meta.coverExt);
         await atomicWriteBytes(cp, meta.cover!);
         coverRel = paths.rel(cp);
       } else if (kind == 'ebook' && fmt != DetectedFormat.pdf && fmt != DetectedFormat.cbz) {
         final gen = await generateCover(meta.title, meta.author);
-        final cp = p.join(p.dirname(destPath), 'cover.png');
+        final cp = _coverPathFor(destPath, hash, 'png');
         await atomicWriteBytes(cp, gen);
         coverRel = paths.rel(cp);
       }
@@ -292,8 +292,13 @@ class Importer {
     return added;
   }
 
+  /// The phone's pickers and shares hand over throwaway copies in an "incoming" folder.
+  /// On the desktop a path is the user's own file, whatever its folder is called.
+  bool _isIncoming(String src) =>
+      !Platform.isWindows && !Platform.isLinux && src.contains('${Platform.pathSeparator}incoming${Platform.pathSeparator}');
+
   Future<void> _moveOrCopy(String src, String dest) async {
-    final incoming = src.contains('${Platform.pathSeparator}incoming${Platform.pathSeparator}');
+    final incoming = _isIncoming(src);
     if (incoming) {
       try {
         await File(src).rename(dest);
@@ -306,11 +311,19 @@ class Importer {
   }
 
   Future<void> _deleteIfIncoming(String src) async {
-    if (src.contains('${Platform.pathSeparator}incoming${Platform.pathSeparator}')) {
+    if (_isIncoming(src)) {
       try {
         await File(src).delete();
       } catch (_) {}
     }
+  }
+
+  /// cover.<ext>, or cover.<hash>.<ext> when another book in that folder has it.
+  String _coverPathFor(String bookPath, String hash, String ext) {
+    final plain = p.join(p.dirname(bookPath), 'cover.$ext');
+    if (!File(plain).existsSync()) return plain;
+    final tag = hash.replaceAll(RegExp('[^0-9a-zA-Z]'), '');
+    return p.join(p.dirname(bookPath), 'cover.${tag.length > 12 ? tag.substring(0, 12) : tag}.$ext');
   }
 
   Future<String> _uniquePath(String path) async {
@@ -351,15 +364,46 @@ String normalizeLang(String? l) {
     'rus' => 'ru',
     'jpn' || 'jp' => 'ja',
     'zho' || 'chi' || 'cmn' => 'zh',
+    'deu' || 'ger' => 'de',
+    'fra' || 'fre' => 'fr',
+    'spa' => 'es',
+    'ita' => 'it',
+    'por' => 'pt',
+    'nld' || 'dut' => 'nl',
+    'pol' => 'pl',
+    'tur' => 'tr',
+    'kor' => 'ko',
+    'hin' => 'hi',
+    'swe' => 'sv',
+    'ces' || 'cze' => 'cs',
+    'ukr' => 'uk',
+    'dan' => 'da',
+    'fin' => 'fi',
+    'ell' || 'gre' => 'el',
+    'hun' => 'hu',
+    'ron' || 'rum' => 'ro',
+    'nor' || 'nob' || 'nno' || 'nb' || 'nn' => 'no',
+    'cat' => 'ca',
+    'ara' => 'ar',
+    'vie' => 'vi',
+    'ind' => 'id',
     _ => base.length > 3 ? '' : base,
   };
 }
 
 /// Script-based guess when a book carries no language metadata.
 String guessLanguage(String sample) {
-  var kana = 0, han = 0, cyr = 0, latin = 0;
+  var kana = 0, han = 0, cyr = 0, latin = 0, hangul = 0, deva = 0, greek = 0, arab = 0;
   for (final r in sample.runes.take(20000)) {
-    if ((r >= 0x3040 && r <= 0x30FF)) {
+    if (r >= 0xAC00 && r <= 0xD7AF) {
+      hangul++;
+    } else if (r >= 0x0900 && r <= 0x097F) {
+      deva++;
+    } else if (r >= 0x0370 && r <= 0x03FF) {
+      greek++;
+    } else if (r >= 0x0600 && r <= 0x06FF) {
+      arab++;
+    } else if ((r >= 0x3040 && r <= 0x30FF)) {
       kana++;
     } else if (r >= 0x4E00 && r <= 0x9FFF) {
       han++;
@@ -371,7 +415,47 @@ String guessLanguage(String sample) {
   }
   if (kana > 20 && kana * 10 > han) return 'ja';
   if (han > 50) return kana > 5 ? 'ja' : 'zh';
-  if (cyr > latin) return 'ru';
-  if (latin > 0) return 'en';
+  if (hangul > 20) return 'ko';
+  if (deva > latin && deva > 20) return 'hi';
+  if (greek > latin && greek > 20) return 'el';
+  if (arab > latin && arab > 20) return 'ar';
+  if (cyr > latin) return RegExp('[іїєґІЇЄҐ]').hasMatch(sample) ? 'uk' : 'ru';
+  if (latin > 0) return _latinLanguage(sample);
   return '';
+}
+
+/// Common words that tell the Latin-script languages apart.
+const _stopWords = <String, String>{
+  'en': 'the and was that with his her for you had not but they she were',
+  'de': 'der die und das nicht ist ein ich sie mit auch den von zu war',
+  'fr': 'les des est une que pas dans pour qui sur elle vous nous avec il',
+  'es': 'los las que una por con para como más pero sus del está era',
+  'it': 'che non per una sono della gli con più come anche era suo',
+  'pt': 'uma que não para com como mais foi ele ela dos das mas seu',
+  'nl': 'het een van niet dat zijn ook maar voor met hij zij naar',
+  'pl': 'nie się jest że to jak ale tak już czy był przez dla',
+  'tr': 'bir ve bu için ile ama gibi çok daha olarak değil kadar',
+  'sv': 'och det är att som inte jag på med för han hon var den',
+  'cs': 'se na je že to byl ale jak když byla jsem jsou který',
+  'da': 'ikke jeg af noget mig havde blev hun var med som den',
+  'no': 'ikke jeg av noe meg hadde ble hun var med som den',
+  'fi': 'ja ei että on oli hän se kun mutta mitä niin kuin olen',
+  'hu': 'az és hogy nem egy van volt de meg már még csak',
+  'ro': 'și să nu că este în cu pe care din mai fost era',
+  'ca': 'els amb per és una les del però molt seva també',
+  'id': 'dan yang di itu dengan untuk tidak ini dari pada akan',
+  'vi': 'và là của một không có được trong cho những với người',
+};
+final _stopSets = {for (final e in _stopWords.entries) e.key: e.value.split(' ').toSet()};
+
+// shortcut: stop-word vote on the first words, not a real detector; swap for one if mixed or very short samples matter.
+String _latinLanguage(String sample) {
+  final hits = {for (final k in _stopSets.keys) k: 0};
+  for (final m in RegExp(r'\p{L}+', unicode: true).allMatches(sample.toLowerCase()).take(3000)) {
+    for (final e in _stopSets.entries) {
+      if (e.value.contains(m[0])) hits[e.key] = hits[e.key]! + 1;
+    }
+  }
+  final best = hits.entries.reduce((a, b) => b.value > a.value ? b : a);
+  return best.value >= 5 ? best.key : 'en';
 }

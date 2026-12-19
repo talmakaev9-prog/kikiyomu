@@ -1,6 +1,6 @@
 {
-  "name": "BookHeaven Reader",
-  "short_name": "BookHeaven",
+  "name": "Kikiyomu Reader",
+  "short_name": "Kikiyomu",
   "start_url": ".",
   "scope": ".",
   "display": "standalone",

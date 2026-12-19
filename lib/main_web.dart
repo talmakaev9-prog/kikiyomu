@@ -16,7 +16,7 @@ Future<void> main() async {
   try {
     await pdfrxFlutterInitialize();
   } catch (e) {
-    debugPrint('BookHeaven: PDFium (WASM) init failed: $e');
+    debugPrint('Kikiyomu: PDFium (WASM) init failed: $e');
   }
   final store = await WebStore.open();
   runApp(WebReaderApp(store: store));

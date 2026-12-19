@@ -37,21 +37,27 @@ Future<void> main() async {
     DebugLog.error('pdf', 'PDFium init failed: $e', st);
   }
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  runApp(const BookHeavenApp());
+  runApp(const KikiyomuApp());
 }
 
-class BookHeavenApp extends StatefulWidget {
-  const BookHeavenApp({super.key});
+/// The root widget, on the phone and on the desktop (../desktop).
+class KikiyomuApp extends StatefulWidget {
+  const KikiyomuApp({super.key, this.home = const AppShell(), this.adjustTheme});
+
+  /// Shown once a library is open.
+  final Widget home;
+  final ThemeData Function(ThemeData)? adjustTheme;
 
   @override
-  State<BookHeavenApp> createState() => _BookHeavenAppState();
+  State<KikiyomuApp> createState() => _KikiyomuAppState();
 }
 
-class _BookHeavenAppState extends State<BookHeavenApp> {
+class _KikiyomuAppState extends State<KikiyomuApp> {
   _Phase _phase = _Phase.loading;
   String? _error;
   StreamSubscription<SharePayload>? _shareSub;
-  final Set<int> _handledShares = {};
+  int? _lastShare;
+  DateTime _lastShareAt = DateTime(0);
 
   @override
   void initState() {
@@ -71,7 +77,7 @@ class _BookHeavenAppState extends State<BookHeavenApp> {
       return;
     }
     final root = await LibraryPointer.read();
-    if (root == null || !await Directory(root).exists() || !await Native.hasAllFilesAccess()) {
+    if (root == null || !await Directory(root).exists() || (!kPlayBuild && !await Native.hasAllFilesAccess())) {
       setState(() => _phase = _Phase.firstRun);
       return;
     }
@@ -104,15 +110,22 @@ class _BookHeavenAppState extends State<BookHeavenApp> {
   }
 
   Future<void> _handleShare(SharePayload s) async {
+    // Android can deliver one share twice; on the desktop a second drop of the same file is a new action.
+    final desktop = Platform.isWindows || Platform.isLinux;
     final key = Object.hash(s.text, Object.hashAll(s.paths));
-    if (!_handledShares.add(key)) return;
+    final now = DateTime.now();
+    if (!desktop && key == _lastShare && now.difference(_lastShareAt) < const Duration(seconds: 3)) return;
+    _lastShare = key;
+    _lastShareAt = now;
     final ctx = navigatorKey.currentContext;
     if (ctx == null) return;
     if (s.paths.isNotEmpty) {
       var added = 0;
       final errors = <String>[];
       for (final path in s.paths) {
-        final r = await AppServices.I.importer.importFile(path);
+        // A folder dropped on the desktop window is a folder audiobook (one MP3 per chapter).
+        final importer = AppServices.I.importer;
+        final r = desktop && FileSystemEntity.isDirectorySync(path) ? await importer.importMp3Folder(path) : await importer.importFile(path);
         if (r.book != null && !r.duplicate) added++;
         if (r.error != null) errors.add(r.error!);
       }
@@ -149,15 +162,16 @@ class _BookHeavenAppState extends State<BookHeavenApp> {
           ),
         );
       case _Phase.ready:
-        home = const AppShell();
+        home = widget.home;
     }
+    final adjust = widget.adjustTheme ?? (ThemeData t) => t;
     return MaterialApp(
-      title: 'BookHeaven',
+      title: 'Kikiyomu',
       navigatorKey: navigatorKey,
       scaffoldMessengerKey: messengerKey,
       debugShowCheckedModeBanner: false,
-      theme: light,
-      darkTheme: dark,
+      theme: adjust(light),
+      darkTheme: adjust(dark),
       themeMode: mode,
       home: home,
       builder: (context, child) {

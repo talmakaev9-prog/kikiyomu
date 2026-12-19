@@ -21,7 +21,7 @@
         tools:ignore="ScopedStorage" />
 
     <application
-        android:label="BookHeaven"
+        android:label="Kikiyomu"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -102,6 +102,19 @@
             android:name=".GenerationService"
             android:exported="false"
             android:foregroundServiceType="dataSync|mediaProcessing" />
+
+        <!-- Android Auto: a media app, browsed through the AudioService above. -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+        <meta-data
+            android:name="com.google.android.gms.car.notification.SmallIcon"
+            android:resource="@drawable/ic_stat_book" />
+        <!-- Covers for Android Auto's lists (cover images only, read-only). -->
+        <provider
+            android:name=".CoverProvider"
+            android:authorities="${applicationId}.covers"
+            android:exported="true" />
 
         <meta-data
             android:name="flutterEmbedding"

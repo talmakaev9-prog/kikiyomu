@@ -21,6 +21,7 @@ Future<List<TextChapter>> extractChapters(AppServices app, Book book, {bool incl
     case 'pdf':
       return _pdfChapters(path);
     default:
+      if (Platform.isLinux) throw UnsupportedError('${book.format.toUpperCase()} books cannot be opened on Linux yet. Convert the book to EPUB.');
       return _viaWebView(app, path, ruby);
   }
 }

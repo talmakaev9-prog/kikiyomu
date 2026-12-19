@@ -19,7 +19,7 @@ class _WordsScreenState extends State<WordsScreen> {
 
   Future<void> _export() async {
     final path = await app.dict.exportCsv();
-    final ok = await Native.saveFile(path, 'bookheaven-vocabulary.csv', mimeType: 'text/csv');
+    final ok = await Native.saveFile(path, 'kikiyomu-vocabulary.csv', mimeType: 'text/csv');
     if (mounted && ok) toast(context, 'Exported');
   }
 

@@ -69,7 +69,7 @@ String kokoroVoiceLabel(String id) {
   return '${name[0].toUpperCase()}${name.substring(1)} $g $region';
 }
 
-/// Kokoro-FastAPI over HTTP. Without [config] this is BookHeaven, the
+/// Kokoro-FastAPI over HTTP. Without [config] this is Kikiyomu, the
 /// default provider (tts.sutekihost.com, the app registers itself for a
 /// token). With [config] it is a Kokoro server the user runs (own URL,
 /// optional token).
@@ -93,7 +93,7 @@ class KokoroRemoteEngine extends TtsEngine {
   @override
   String get id => config?.providerId ?? 'kokoro-remote';
   @override
-  String get label => config?.name ?? 'BookHeaven';
+  String get label => config?.name ?? 'Kikiyomu';
   @override
   bool get isRemote => true;
   @override
@@ -132,7 +132,7 @@ class KokoroRemoteEngine extends TtsEngine {
       sw.stop();
       if (r.statusCode == 200) return (ok: true, latencyMs: sw.elapsedMilliseconds, error: null);
       if (r.statusCode == 401 || r.statusCode == 403) {
-        if (isBookHeaven) await ServerAuth.rejected();
+        if (isBookHeaven) await ServerAuth.refused(r.statusCode, r.data);
         return (ok: false, latencyMs: sw.elapsedMilliseconds, error: 'Token rejected (${r.statusCode})');
       }
       return (ok: false, latencyMs: sw.elapsedMilliseconds, error: 'HTTP ${r.statusCode}');
@@ -167,7 +167,14 @@ class KokoroRemoteEngine extends TtsEngine {
   @override
   Future<PcmAudio> synthesize(String text, String voice, SynthParams p) async {
     try {
-      return await _synth(text, voice, p);
+      try {
+        return await _synth(text, voice, p);
+      } on EngineUnavailable {
+        // Token refused: _check dropped it, so one retry registers a fresh one.
+        if (!isBookHeaven || !_tokenRefused) rethrow;
+        _tokenRefused = false;
+        return await _synth(text, voice, p);
+      }
     } on DioException catch (e) {
       if (const {DioExceptionType.connectionError, DioExceptionType.connectionTimeout, DioExceptionType.unknown}.contains(e.type)) {
         throw EngineUnavailable('$label is not reachable (${e.message ?? e.type.name})');
@@ -175,6 +182,8 @@ class KokoroRemoteEngine extends TtsEngine {
       rethrow;
     }
   }
+
+  bool _tokenRefused = false;
 
   Future<PcmAudio> _synth(String text, String voice, SynthParams p) async {
     final body = <String, dynamic>{
@@ -193,7 +202,7 @@ class KokoroRemoteEngine extends TtsEngine {
         data: {...body, 'response_format': 'pcm', 'return_timestamps': true},
         options: Options(headers: headers, responseType: ResponseType.json),
       );
-      _check(r.statusCode, r.data);
+      await _check(r.statusCode, r.data);
       var data = r.data;
       if (data is String) data = jsonDecode(data);
       final m = Map<String, dynamic>.from(data as Map);
@@ -215,13 +224,13 @@ class KokoroRemoteEngine extends TtsEngine {
       data: {...body, 'response_format': 'pcm'},
       options: Options(headers: headers, responseType: ResponseType.bytes),
     );
-    _check(r.statusCode, r.data);
+    await _check(r.statusCode, r.data);
     final bytes = _stripWav(Uint8List.fromList(r.data ?? const []));
     if (bytes.isEmpty) throw StateError('Server returned no audio');
     return PcmAudio(_toInt16(bytes), 24000);
   }
 
-  void _check(int? code, dynamic data) {
+  Future<void> _check(int? code, dynamic data) async {
     if (code == 200) return;
     if (code == 429) {
       var msg = 'Daily limit reached on the server.';
@@ -229,11 +238,12 @@ class KokoroRemoteEngine extends TtsEngine {
         final m = data is List<int> ? jsonDecode(utf8.decode(data)) : data;
         if (m is Map && m['error'] is String) msg = m['error'] as String;
       } catch (_) {}
-      // BookHeaven's daily allowance: pause the job with the reason instead of retrying all day.
+      // Kikiyomu's daily allowance: pause the job with the reason instead of retrying all day.
       throw ProviderError(ProviderErrorKind.quota, msg);
     }
     if ((code == 401 || code == 403) && isBookHeaven) {
-      ServerAuth.rejected(); // a self-registered token registers again next time
+      // dropped only if the server itself refused; the next request registers again
+      _tokenRefused = await ServerAuth.refused(code, data);
     }
     if (code == 401 || code == 403) {
       if (!isBookHeaven) throw ProviderError(ProviderErrorKind.auth, '$label rejected the token (HTTP $code). Check Settings → TTS providers.');

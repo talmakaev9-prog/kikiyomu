@@ -143,7 +143,7 @@ object NativeBridge {
                 "startGenerationService" -> {
                     GenerationService.start(
                         appContext,
-                        call.argument<String>("title") ?: "BookHeaven",
+                        call.argument<String>("title") ?: "Kikiyomu",
                         call.argument<String>("text") ?: ""
                     )
                     result.success(null)
@@ -151,7 +151,7 @@ object NativeBridge {
                 "updateGenerationService" -> {
                     GenerationService.update(
                         appContext,
-                        call.argument<String>("title") ?: "BookHeaven",
+                        call.argument<String>("title") ?: "Kikiyomu",
                         call.argument<String>("text") ?: "",
                         call.argument<Int>("progress") ?: 0,
                         call.argument<Int>("max") ?: 0
@@ -164,7 +164,7 @@ object NativeBridge {
                 "notify" -> {
                     GenerationService.notifyDone(
                         appContext,
-                        call.argument<String>("title") ?: "BookHeaven",
+                        call.argument<String>("title") ?: "Kikiyomu",
                         call.argument<String>("text") ?: ""
                     )
                     result.success(null)
@@ -193,12 +193,21 @@ object NativeBridge {
                     }
                     result.success(null)
                 }
-                "storageRoot" -> result.success(Environment.getExternalStorageDirectory().absolutePath)
+                "storageRoot" -> result.success(storageRoot())
                 else -> result.notImplemented()
             }
         } catch (e: Exception) {
             result.error("native_error", e.message, null)
         }
+    }
+
+    /** Shared storage, or the app's own folder in the Google Play build (no all-files permission). */
+    private fun storageRoot(): String {
+        val declared = appContext.packageManager
+            .getPackageInfo(appContext.packageName, PackageManager.GET_PERMISSIONS)
+            .requestedPermissions?.contains(Manifest.permission.MANAGE_EXTERNAL_STORAGE) == true
+        val own = if (declared) null else appContext.getExternalFilesDir(null)
+        return (own ?: Environment.getExternalStorageDirectory()).absolutePath
     }
 
     private fun startActivitySafe(i: Intent, result: MethodChannel.Result) {

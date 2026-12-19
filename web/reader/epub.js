@@ -1,4 +1,4 @@
-// BookHeaven web: foliate-js inside a same-origin iframe.
+// Kikiyomu web: foliate-js inside a same-origin iframe.
 // The Flutter page talks to this frame with postMessage only:
 //   parent -> frame: {bh:1, type:'open', url, name, lastCfi, style}
 //                    {bh:1, type:'style', style}

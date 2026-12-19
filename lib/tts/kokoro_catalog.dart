@@ -2,7 +2,7 @@ import 'engine.dart';
 
 /// Kokoro v1.0's voices with names and audiobook-oriented style tags, plus
 /// curated blends (Kokoro mixes voices with "a(2)+b(1)" weights). Used for
-/// BookHeaven and for custom Kokoro-FastAPI servers; the list a server
+/// Kikiyomu and for custom Kokoro-FastAPI servers; the list a server
 /// actually offers decides what is shown.
 class KokoroPreset {
   const KokoroPreset(this.id, this.name, this.lang, this.accent, this.gender, this.tags, {this.blend = false, this.description});
@@ -221,6 +221,24 @@ const kKokoroBlends = <KokoroPreset>[
       description: '穏やかでゆったりした朗読'),
   KokoroPreset('jm_kumo(1)+jf_alpha(1)', 'Neutral Japanese', 'ja', 'Japan', 'n', ['Narrator'], blend: true,
       description: '中性的で聞きやすい語り'),
+  KokoroPreset('jm_kumo(3)+jf_alpha(1)', 'Deep Narrator', 'ja', 'Japan', 'm', ['Deep', 'Narrator'], blend: true,
+      description: '低く落ち着いた男性の語り'),
+  KokoroPreset('jm_kumo(2)+jf_tebukuro(1)', 'Quiet Man', 'ja', 'Japan', 'm', ['Calm', 'Deep'], blend: true,
+      description: '静かで穏やかな男性の朗読'),
+  KokoroPreset('jm_kumo(2)+jf_gongitsune(1)', 'Classic Storyteller', 'ja', 'Japan', 'm', ['Classic', 'Warm'], blend: true,
+      description: '昔話や文学作品向けの温かい語り'),
+  KokoroPreset('jf_gongitsune(2)+jf_nezumi(1)', 'Fairy Tale', 'ja', 'Japan', 'f', ['Warm', 'Youthful'], blend: true,
+      description: '童話や絵本向けのやさしい語り'),
+  KokoroPreset('jf_alpha(1)+jf_tebukuro(1)', 'Evening Reader', 'ja', 'Japan', 'f', ['Calm', 'Narrator'], blend: true,
+      description: '夜にゆっくり聞きたい朗読'),
+  KokoroPreset('jf_alpha(3)+jf_tebukuro(1)', 'Clear Non-Fiction', 'ja', 'Japan', 'f', ['Crisp', 'Non-Fiction'], blend: true,
+      description: '解説やノンフィクション向けの明瞭な語り'),
+  KokoroPreset('jf_nezumi(1)+jf_alpha(1)', 'Slice of Life', 'ja', 'Japan', 'f', ['Bright', 'Narrator'], blend: true,
+      description: '日常系や青春ものに合う軽やかな語り'),
+  KokoroPreset('jf_tebukuro(3)+jf_gongitsune(1)', 'Bedtime Reader', 'ja', 'Japan', 'f', ['Calm', 'Warm'], blend: true,
+      description: '眠る前のやわらかな朗読'),
+  KokoroPreset('jf_gongitsune(1)+jm_kumo(1)', 'Soft Neutral', 'ja', 'Japan', 'n', ['Warm', 'Narrator'], blend: true,
+      description: 'やわらかく中性的な語り'),
 
   // ----- Mandarin
   KokoroPreset('zf_xiaoni(1)+zf_xiaoyi(1)', 'Gentle Romance', 'zh', 'Mandarin', 'f', ['Calm', 'Warm'], blend: true,
@@ -273,6 +291,13 @@ const kStarterProfiles = <(String, String)>[
   ('af_heart(1)+am_michael(1)', 'en'),
   ('jf_alpha(2)+jf_nezumi(1)', 'ja'),
   ('jm_kumo', 'ja'),
+  ('jm_kumo(3)+jf_alpha(1)', 'ja'),
+  ('jf_gongitsune(2)+jf_nezumi(1)', 'ja'),
+  ('jf_tebukuro(3)+jf_gongitsune(1)', 'ja'),
+  ('jf_alpha(3)+jf_tebukuro(1)', 'ja'),
+  ('jf_gongitsune', 'ja'),
+  ('jf_nezumi', 'ja'),
+  ('jf_tebukuro', 'ja'),
   ('zm_yunjian(1)+zm_yunyang(1)', 'zh'),
   ('zf_xiaobei(1)+zf_xiaoxiao(1)', 'zh'),
   ('em_alex', 'es'),

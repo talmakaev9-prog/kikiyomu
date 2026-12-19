@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../tts/engine.dart';
 
-/// Where a provider runs: BookHeaven, your own server, a cloud account, or
+/// Where a provider runs: Kikiyomu, your own server, a cloud account, or
 /// this phone. Every voice picker shows it, so it is always clear where the
 /// book text is sent.
 
@@ -11,7 +11,7 @@ ProviderPlace _place(String id) {
   if (AppServices.ready) return AppServices.I.providers.placeOf(id);
   return switch (id) {
     'kokoro-remote' => ProviderPlace.bookheaven,
-    'pocket-local' || 'kokoro-local' || 'os-tts' => ProviderPlace.device,
+    'pocket-local' || 'kokoro-local' || 'piper-local' || 'os-tts' => ProviderPlace.device,
     _ => ProviderPlace.cloud,
   };
 }
@@ -19,7 +19,7 @@ ProviderPlace _place(String id) {
 /// Text leaves the phone.
 bool isCloudEngine(String engineId) => _place(engineId) != ProviderPlace.device;
 
-/// Host of the BookHeaven server, e.g. "tts.sutekihost.com".
+/// Host of the Kikiyomu server, e.g. "tts.sutekihost.com".
 String ttsServerHost() {
   final url = AppServices.ready ? AppServices.I.settings.serverUrl : 'https://tts.sutekihost.com';
   final host = Uri.tryParse(url)?.host ?? '';
@@ -29,24 +29,25 @@ String ttsServerHost() {
 /// "Kokoro", "Pocket TTS", or the name the user gave a provider.
 String engineModelName(String engineId) => switch (engineId) {
       'pocket-local' => 'Pocket TTS',
+      'piper-local' => 'Piper',
       'kokoro-local' || 'kokoro-remote' => 'Kokoro',
       'os-tts' => "Phone's voice",
       _ => AppServices.ready ? AppServices.I.providers.nameOf(engineId) : engineId,
     };
 
-/// "BookHeaven · tts.sutekihost.com", "Cloud · ElevenLabs", "Your server · 192.168.1.10",
+/// "Kikiyomu · tts.sutekihost.com", "Cloud · ElevenLabs", "Your server · 192.168.1.10",
 /// "Local · on your phone".
 String engineWhere(String engineId) {
   final host = AppServices.ready ? AppServices.I.providers.hostOf(engineId) : null;
   return switch (_place(engineId)) {
-    ProviderPlace.bookheaven => 'BookHeaven · ${ttsServerHost()}',
+    ProviderPlace.bookheaven => 'Kikiyomu · ${ttsServerHost()}',
     ProviderPlace.selfHosted => 'Your server · ${host ?? engineModelName(engineId)}',
     ProviderPlace.cloud => 'Cloud · ${engineModelName(engineId)}',
     ProviderPlace.device => 'Local · on your phone',
   };
 }
 
-/// "Kokoro — BookHeaven · tts.sutekihost.com".
+/// "Kokoro — Kikiyomu · tts.sutekihost.com".
 String engineLabel(String engineId) => '${engineModelName(engineId)} — ${engineWhere(engineId)}';
 
 IconData engineIcon(String engineId) => switch (_place(engineId)) {

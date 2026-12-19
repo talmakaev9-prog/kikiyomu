@@ -1,5 +1,5 @@
-// BookHeaven web: Kokoro text-to-speech in a module worker, so synthesis
-// never blocks the page. The same Kokoro voices run on the BookHeaven
+// Kikiyomu web: Kokoro text-to-speech in a module worker, so synthesis
+// never blocks the page. The same Kokoro voices run on the Kikiyomu
 // server; here the 82M model runs in the browser (onnxruntime-web, WASM).
 //
 //   page -> worker: {type:'load'}

@@ -9,7 +9,7 @@ import '../core/secret_store.dart';
 import '../core/settings.dart';
 
 /// The device token for the TTS server. A token typed in Settings is used as
-/// it is; otherwise the app asks BookHeaven Server for its own token the first
+/// it is; otherwise the app asks Kikiyomu Server for its own token the first
 /// time it needs one (POST /api/v1/register) and keeps it in secure storage.
 class ServerAuth {
   static const _autoKey = 'tts_token_auto';
@@ -38,7 +38,7 @@ class ServerAuth {
       ));
       final r = await dio.post<dynamic>(
         '$serverUrl/api/v1/register',
-        data: {'name': 'BookHeaven ${Platform.operatingSystem}', 'app': 'bookheaven'},
+        data: {'name': 'Kikiyomu ${Platform.operatingSystem}', 'app': 'bookheaven'},
       );
       if (r.statusCode != 201 && r.statusCode != 200) {
         _failedAt = DateTime.now();
@@ -64,14 +64,31 @@ class ServerAuth {
     }
   }
 
-  /// The server rejected the token (revoked, or the server's database was
-  /// reset). A token the app made itself is dropped, so the next request
-  /// registers again; a token typed in Settings is kept.
+  /// The server rejected the token (revoked, wrong, or the server's database
+  /// was reset). Any token is dropped, typed ones too (a token the server
+  /// refuses is useless), so the next request registers a new one.
   static Future<void> rejected() async {
-    if (await SecretStore.read(_autoKey) != '1') return;
     await Secrets.setServerToken(null);
     await SecretStore.write(_autoKey, null);
     _failedAt = null;
+  }
+
+  /// Drops the token only when Kikiyomu Server itself said it does not know
+  /// it. A 401/403 from a captive portal, hotel/carrier proxy or CDN after a
+  /// network change is not the server's verdict and must not cost the token.
+  static Future<bool> refused(int? code, dynamic data) async {
+    var body = '';
+    try {
+      body = data is List<int> ? utf8.decode(data, allowMalformed: true) : '$data';
+    } catch (_) {}
+    final t = await Secrets.serverToken();
+    final ours = code == 401 && body.contains('Missing or unknown device token');
+    DebugLog.info('server',
+        'HTTP $code, token ${t == null ? 'none' : '${t.substring(0, t.length < 6 ? t.length : 6)}… (${await isAuto() ? 'auto' : 'typed'})'}, '
+        '${ours ? 'server does not know it: dropped, will register again' : 'not the server\'s verdict: token kept'}; body: ${body.length > 160 ? body.substring(0, 160) : body}');
+    if (!ours) return false;
+    await rejected();
+    return true;
   }
 
   /// The token in use was made by the app itself (limits apply).
@@ -91,6 +108,8 @@ class ServerAuth {
   /// A token was typed in Settings: it is the user's, never dropped.
   static Future<void> manualTokenSet() => SecretStore.write(_autoKey, null);
 
-  /// Another server address: a self-made token belongs to the old server.
-  static Future<void> serverChanged() => rejected();
+  /// Another server address. The token is kept: the LAN address and the public
+  /// one are the same server, and a really different server answers 401, which
+  /// makes the app register there by itself.
+  static Future<void> serverChanged() async {}
 }

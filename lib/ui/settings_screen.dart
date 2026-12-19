@@ -15,6 +15,7 @@ import '../core/native.dart';
 import '../core/settings.dart';
 import '../tts/engine.dart';
 import 'engine_badge.dart';
+import 'tutorial.dart';
 import 'words_screen.dart';
 import '../tts/kokoro_remote.dart';
 import '../tts/model_manager.dart';
@@ -26,6 +27,7 @@ import 'providers_screen.dart';
 import 'bookheaven_token.dart';
 import 'voice_picker.dart';
 import '../tts/languages.dart';
+import '../tts/scheduler.dart';
 import '../library/library_mover.dart';
 import 'widgets.dart';
 
@@ -45,8 +47,9 @@ class SettingsScreen extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.folder_outlined),
             title: const Text('Library folder'),
-            subtitle: Text(app.paths.root),
-            onTap: () => _libraryFolderMenu(context),
+            subtitle: Text(Platform.isIOS ? 'Files app → On My iPhone → Kikiyomu' : app.paths.root),
+            // iOS apps cannot move their folder or open another one.
+            onTap: Platform.isIOS || kPlayBuild ? null : () => _libraryFolderMenu(context),
           ),
           ListTile(
             leading: const Icon(Icons.pie_chart_outline),
@@ -71,7 +74,7 @@ class SettingsScreen extends StatelessWidget {
               onChanged: (v) => app.settings.set('appTheme', v),
             ),
           ),
-          ListTile(
+          if (!Platform.isLinux) ListTile(
             leading: const Icon(Icons.chrome_reader_mode_outlined),
             title: const Text('Reader'),
             subtitle: Text(app.settings.get<String>('readerEngine') == 'native'
@@ -87,7 +90,7 @@ class SettingsScreen extends StatelessWidget {
               onChanged: (v) => app.settings.set('readerEngine', v),
             ),
           ),
-          if (app.settings.get<String>('readerEngine') == 'web')
+          if (!Platform.isLinux && app.settings.get<String>('readerEngine') == 'web')
           ListTile(
             leading: const Icon(Icons.screenshot_monitor_outlined),
             title: const Text('Web reader display'),
@@ -152,13 +155,13 @@ class SettingsScreen extends StatelessWidget {
               if (f != null && int.tryParse(f) != null) app.settings.set('skipForwardSec', int.parse(f));
             },
           ),
-          ListTile(
+          if (Platform.isAndroid && !kPlayBuild) ListTile(
             leading: const Icon(Icons.battery_saver_outlined),
             title: const Text('Battery optimisation'),
             subtitle: const Text('Let long generation jobs keep running on aggressive phones'),
             onTap: () async {
               final ok = await Native.requestIgnoreBatteryOptimizations();
-              if (context.mounted) toast(context, ok ? 'BookHeaven is exempt from battery optimisation' : 'Not changed');
+              if (context.mounted) toast(context, ok ? 'Kikiyomu is exempt from battery optimisation' : 'Not changed');
             },
           ),
           const SectionHeader('Stories'),
@@ -174,6 +177,13 @@ class SettingsScreen extends StatelessWidget {
             title: const Text('Backup and restore'),
             subtitle: const Text('One .bhbackup file; optional password'),
             onTap: () => push(const BackupPage()),
+          ),
+          const SectionHeader('Help'),
+          ListTile(
+            leading: const Icon(Icons.help_outline),
+            title: const Text('How to use Kikiyomu'),
+            subtitle: const Text('A one-minute guide: adding books, reading, audiobooks'),
+            onTap: () => openTutorial(context),
           ),
           const SectionHeader('Troubleshooting'),
           ListTile(
@@ -257,7 +267,7 @@ class SettingsScreen extends StatelessWidget {
             Text('From:\n${app.paths.root}\n\nTo:\n$target'),
             const SizedBox(height: 12),
             const Text('Audiobook generation and playback stop during the move and continue afterwards. '
-                'Keep the app open until it finishes; BookHeaven then closes and uses the new folder when opened again.'),
+                'Keep the app open until it finishes; Kikiyomu then closes and uses the new folder when opened again.'),
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               value: deleteOld,
@@ -313,12 +323,12 @@ class SettingsScreen extends StatelessWidget {
       builder: (ctx) => AlertDialog(
         title: Text(error == null ? 'Library moved' : 'Move failed'),
         content: Text(error == null
-            ? 'Your library is now in\n$target\n\nBookHeaven will close. Open it again to continue.'
+            ? 'Your library is now in\n$target\n\nKikiyomu will close. Open it again to continue.'
             : 'Nothing was lost: your library is still in\n${app.paths.root}\n\n$error'),
         actions: [
           FilledButton(
             onPressed: () => Navigator.pop(ctx),
-            child: Text(error == null ? 'Close BookHeaven' : 'OK'),
+            child: Text(error == null ? 'Close Kikiyomu' : 'OK'),
           ),
         ],
       ),
@@ -337,7 +347,7 @@ class SettingsScreen extends StatelessWidget {
     final ok = await confirm(
       context,
       'Switch library?',
-      'BookHeaven will close. Open it again to use ${r.path}. Your current library stays where it is.',
+      'Kikiyomu will close. Open it again to use ${r.path}. Your current library stays where it is.',
       ok: 'Switch',
     );
     if (!ok) return;
@@ -418,7 +428,7 @@ class _TtsSettingsPageState extends State<TtsSettingsPage> {
       final why = b.unavailableReason;
       _builds = why != null
           ? 'Unavailable: $why'
-          : 'BookHeaven Server ready · Kokoro up'
+          : 'Kikiyomu Server ready · Kokoro up'
               '${b.charsPerSecond == null ? '' : ' · ${b.charsPerSecond!.toStringAsFixed(0)} chars/s${b.speedMeasured ? '' : ' (not measured yet)'}'}';
     });
   }
@@ -430,7 +440,7 @@ class _TtsSettingsPageState extends State<TtsSettingsPage> {
       await ServerAuth.serverChanged();
     }
     if (!mounted) return;
-    final token = await promptText(context, 'Access token (optional: BookHeaven Server gives the app one by itself)', obscure: true);
+    final token = await promptText(context, 'Access token (optional: Kikiyomu Server gives the app one by itself)', obscure: true);
     if (token != null && token.isNotEmpty) {
       await Secrets.setServerToken(token);
       await ServerAuth.manualTokenSet();
@@ -495,7 +505,7 @@ class _TtsSettingsPageState extends State<TtsSettingsPage> {
             ListTile(
               leading: const Icon(Icons.hub_outlined),
               title: const Text('TTS providers'),
-              subtitle: Text('BookHeaven (default) · ${app.providers.configs().length} of your own · phone voices'),
+              subtitle: Text('Kikiyomu (default) · ${app.providers.configs().length} of your own · phone voices'),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProvidersPage())),
             ),
@@ -508,7 +518,7 @@ class _TtsSettingsPageState extends State<TtsSettingsPage> {
                 if (id != null && context.mounted) toast(context, 'Voice profile saved');
               },
             ),
-            const SectionHeader('BookHeaven server'),
+            const SectionHeader('Kikiyomu server'),
             ListTile(
               title: Text(app.settings.serverUrl),
               subtitle: Text(_health ?? 'Tap Check to test the connection'),
@@ -522,7 +532,7 @@ class _TtsSettingsPageState extends State<TtsSettingsPage> {
               leading: const Icon(Icons.cloud_queue),
               title: const Text('Server builds'),
               subtitle: Text(_builds ??
-                  'Build whole audiobooks on BookHeaven Server (choose "Server" when you make an audiobook). Tap Check to test.'),
+                  'Build whole audiobooks on Kikiyomu Server (choose "Server" when you make an audiobook). Tap Check to test.'),
             ),
             SwitchListTile(
               title: const Text('Keep a copy on the server'),
@@ -603,10 +613,15 @@ class _TtsSettingsPageState extends State<TtsSettingsPage> {
             ),
             const SectionHeader('On-device models'),
             for (final m in ModelManager.all) _ModelTile(spec: m),
+            ExpansionTile(
+              title: const Text('More languages (Piper)'),
+              subtitle: const Text('Offline voices for German, Russian, Dutch, Polish, Turkish and 13 more languages'),
+              children: [for (final m in ModelManager.piper) _ModelTile(spec: m)],
+            ),
             ListTile(
               title: const Text('Workers × threads'),
               subtitle: Text(_bench ?? 'Pick the fastest split for this phone'),
-              trailing: Text('${app.settings.get<int>('localWorkers')} × ${app.settings.get<int>('localThreads')}'),
+              trailing: Text('${app.settings.get<int>(TtsScheduler.workersKey)} × ${app.settings.get<int>(TtsScheduler.threadsKey)}'),
               onTap: () async {
                 final engine = app.models.installed(ModelManager.pocket)
                     ? 'pocket-local'
@@ -770,7 +785,7 @@ class _ProfileEditorState extends State<_ProfileEditor> {
                 for (final e in {...app.providers.allIds(), _engine})
                   DropdownMenuItem(
                     value: e,
-                    child: Text(e == 'kokoro-remote' ? 'BookHeaven' : app.providers.nameOf(e), overflow: TextOverflow.ellipsis),
+                    child: Text(e == 'kokoro-remote' ? 'Kikiyomu' : app.providers.nameOf(e), overflow: TextOverflow.ellipsis),
                   ),
               ],
               onChanged: (v) {
@@ -876,7 +891,7 @@ class StorySitesPage extends StatelessWidget {
           final recipes = SiteRecipe.loadAll(app.paths.recipes);
           return Readable(child: ListView(children: [
             const SectionHeader('Archive of Our Own'),
-            ListTile(
+            if (!Platform.isLinux) ListTile(
               leading: const Icon(Icons.login),
               title: const Text('Sign in to AO3'),
               subtitle: const Text('Needed only for works limited to logged-in users. Only the session cookie is kept.'),
@@ -1153,7 +1168,7 @@ class _BackupPageState extends State<BackupPage> {
           context: context,
           builder: (ctx) => AlertDialog(
             title: const Text('Restored'),
-            content: const Text('BookHeaven will close now. Open it again to use the restored library.'),
+            content: const Text('Kikiyomu will close now. Open it again to use the restored library.'),
             actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
           ),
         );
@@ -1287,13 +1302,17 @@ class _AboutPage extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Licences and attributions')),
       body: Readable(child: ListView(padding: const EdgeInsets.all(16), children: [
-        const Text('BookHeaven 0.1.0', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+        const Text('Kikiyomu 0.1.0', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
         const SizedBox(height: 12),
         for (final m in ModelManager.all) ...[
           Text(m.name, style: const TextStyle(fontWeight: FontWeight.w600)),
           Text(m.attribution),
           const SizedBox(height: 12),
         ],
+        const Text('Piper voices', style: TextStyle(fontWeight: FontWeight.w600)),
+        const Text('Piper (rhasspy/piper, MIT) voices, packaged by the sherpa-onnx project. Each voice has its own licence; '
+            'see huggingface.co/rhasspy/piper-voices.'),
+        const SizedBox(height: 12),
         const Text('foliate-js', style: TextStyle(fontWeight: FontWeight.w600)),
         const Text('Ebook rendering by John Factotum, MIT licence (github.com/johnfactotum/foliate-js).'),
         const SizedBox(height: 12),
@@ -1303,9 +1322,9 @@ class _AboutPage extends StatelessWidget {
         const Text('Dictionaries', style: TextStyle(fontWeight: FontWeight.w600)),
         const Text('Each imported dictionary keeps its own licence; see Settings → Dictionaries.'),
         const SizedBox(height: 12),
-        const Text('BookHeaven never removes DRM. Kindle KFX and DRM-protected files are declined.'),
+        const Text('Kikiyomu never removes DRM. Kindle KFX and DRM-protected files are declined.'),
         const SizedBox(height: 20),
-        OutlinedButton(onPressed: () => showLicensePage(context: context, applicationName: 'BookHeaven'), child: const Text('Open-source licences')),
+        OutlinedButton(onPressed: () => showLicensePage(context: context, applicationName: 'Kikiyomu'), child: const Text('Open-source licences')),
       ])),
     );
   }

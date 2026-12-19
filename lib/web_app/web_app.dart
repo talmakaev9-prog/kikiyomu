@@ -10,7 +10,7 @@ import 'web_audiobook.dart';
 import 'web_reader_screens.dart';
 import 'web_store.dart';
 
-/// BookHeaven in the browser: a sample of the app with one public-domain book
+/// Kikiyomu in the browser: a sample of the app with one public-domain book
 /// (web/books/) to read and turn into an audiobook. No uploading.
 class WebReaderApp extends StatelessWidget {
   const WebReaderApp({super.key, required this.store});
@@ -23,7 +23,7 @@ class WebReaderApp extends StatelessWidget {
       builder: (context, _) {
         final (light, dark, mode) = themesFor(store.setting('appTheme', 'dark'));
         return MaterialApp(
-          title: 'BookHeaven',
+          title: 'Kikiyomu',
           debugShowCheckedModeBanner: false,
           theme: light,
           darkTheme: dark,
@@ -111,7 +111,7 @@ class _WebShellState extends State<WebShell> {
                 ),
                 if (extended) ...[
                   const SizedBox(width: 12),
-                  Text('BookHeaven', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                  Text('Kikiyomu', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
                 ],
               ]),
             ),

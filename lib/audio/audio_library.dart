@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:path/path.dart' as p;
 
@@ -123,43 +124,54 @@ class AudioLibrary {
     );
   }
 
-  List<TimingEntry> timing(Audiobook ab) {
+  /// Read-along timings if already loaded, else null (see [loadTiming]).
+  List<TimingEntry>? cachedTiming(Audiobook ab) => _timing[ab.id];
+
+  /// Reads and parses the timing file on a background isolate: for a long
+  /// book it is megabytes of JSON and used to stall the player's first frame.
+  Future<List<TimingEntry>> loadTiming(Audiobook ab) async {
     final cached = _timing[ab.id];
     if (cached != null) return cached;
+    final path = ab.timingPath == null ? null : app.paths.abs(ab.timingPath!);
+    final out = path == null ? <TimingEntry>[] : await _parseInBackground(path);
+    return _timing[ab.id] = out;
+  }
+
+  // Static, so the closure sent to the isolate cannot capture this service.
+  static Future<List<TimingEntry>> _parseInBackground(String path) => Isolate.run(() => _parseTiming(path));
+
+  static List<TimingEntry> _parseTiming(String path) {
     final out = <TimingEntry>[];
-    if (ab.timingPath != null) {
-      final f = File(app.paths.abs(ab.timingPath!));
-      if (f.existsSync()) {
-        try {
-          final j = jsonDecode(f.readAsStringSync()) as Map<String, dynamic>;
-          for (final e in (j['entries'] as List)) {
-            final m = Map<String, dynamic>.from(e as Map);
-            final words = <(String, int, int)>[];
-            for (final w in (m['w'] as List? ?? const [])) {
-              final wm = Map<String, dynamic>.from(w as Map);
-              words.add((wm['w'] as String? ?? '', (wm['s'] as num).toInt(), (wm['e'] as num).toInt()));
-            }
-            out.add(TimingEntry(
-              (m['s'] as num).toInt(),
-              (m['e'] as num).toInt(),
-              m['t'] as String? ?? '',
-              m['h'] as String?,
-              (m['p'] as num?)?.toInt(),
-              (m['c'] as num?)?.toInt() ?? 0,
-              m['k'] as String? ?? 'text',
-              words,
-            ));
-          }
-        } catch (_) {}
+    final f = File(path);
+    if (!f.existsSync()) return out;
+    try {
+      final j = jsonDecode(f.readAsStringSync()) as Map<String, dynamic>;
+      for (final e in (j['entries'] as List)) {
+        final m = Map<String, dynamic>.from(e as Map);
+        final words = <(String, int, int)>[];
+        for (final w in (m['w'] as List? ?? const [])) {
+          final wm = Map<String, dynamic>.from(w as Map);
+          words.add((wm['w'] as String? ?? '', (wm['s'] as num).toInt(), (wm['e'] as num).toInt()));
+        }
+        out.add(TimingEntry(
+          (m['s'] as num).toInt(),
+          (m['e'] as num).toInt(),
+          m['t'] as String? ?? '',
+          m['h'] as String?,
+          (m['p'] as num?)?.toInt(),
+          (m['c'] as num?)?.toInt() ?? 0,
+          m['k'] as String? ?? 'text',
+          words,
+        ));
       }
-    }
-    _timing[ab.id] = out;
+    } catch (_) {}
     return out;
   }
 
-  TimingEntry? entryAt(Audiobook ab, int ms) {
-    final t = timing(ab);
-    if (t.isEmpty) return null;
+  /// Index of the timing entry being spoken at [ms], or -1 without timings.
+  int indexAt(Audiobook ab, int ms) {
+    final t = cachedTiming(ab) ?? const <TimingEntry>[];
+    if (t.isEmpty) return -1;
     var lo = 0, hi = t.length - 1;
     while (lo < hi) {
       final mid = (lo + hi + 1) >> 1;
@@ -169,14 +181,14 @@ class AudioLibrary {
         hi = mid - 1;
       }
     }
-    return t[lo];
+    return lo;
   }
 
   static String _norm(String s) => s.replaceAll(RegExp(r'[\s\p{P}]', unicode: true), '').toLowerCase();
 
   /// Reading spot -> audio position, for "listen from here".
   Future<int?> audioPositionForText(Audiobook ab, String? sectionHref, String pageText) async {
-    final t = timing(ab);
+    final t = await loadTiming(ab);
     if (t.isEmpty) return null;
     final base = sectionHref == null ? null : p.posix.basename(sectionHref.split('#').first);
     final inSection = base == null ? t : t.where((e) => e.href != null && p.posix.basename(e.href!) == base).toList();

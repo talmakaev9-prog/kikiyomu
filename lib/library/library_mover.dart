@@ -7,6 +7,16 @@ import '../app_state.dart';
 import '../core/debug_log.dart';
 import '../core/settings.dart';
 
+/// What the library folder holds that is Kikiyomu's. The folder is one the user
+/// picked and may be a shared one (Download, Documents), so a move must never
+/// copy or delete anything else in it. [mp3Folders]: library-relative folders
+/// of imported MP3 audiobooks.
+bool belongsToLibrary(String rel, Iterable<String> mp3Folders) {
+  const owned = {'.bookheaven', 'books', 'audiobooks', 'dictionaries', 'models', 'fonts', 'backups', 'cache'};
+  final r = p.posix.normalize(rel.replaceAll('\\', '/'));
+  return owned.contains(r.split('/').first) || mp3Folders.any((d) => d != '.' && p.posix.isWithin(d, r));
+}
+
 /// Progress of a library move, shown in the move dialog.
 class MoveProgress {
   const MoveProgress(this.phase, {this.done = 0, this.total = 0, this.file});
@@ -36,12 +46,12 @@ class LibraryMover {
   void _log(String m) => DebugLog.info('move', m);
 
   /// The folder the library will end up in for a picked folder: the picked
-  /// folder itself when it is empty, otherwise a "BookHeaven" folder inside it.
+  /// folder itself when it is empty, otherwise a "Kikiyomu" folder inside it.
   static String targetFor(String picked) {
     final d = Directory(picked);
     if (!d.existsSync()) return picked;
     final empty = d.listSync().where((e) => !p.basename(e.path).startsWith('.')).isEmpty;
-    return empty ? picked : p.join(picked, 'BookHeaven');
+    return empty ? picked : p.join(picked, 'Kikiyomu');
   }
 
   /// Why a move to [target] cannot happen, or null if it can.
@@ -52,7 +62,7 @@ class LibraryMover {
     if (p.isWithin(from, to)) return 'The new folder cannot be inside the current library folder.';
     if (p.isWithin(to, from)) return 'The new folder cannot contain the current library folder.';
     if (Directory(to).existsSync() && Directory(p.join(to, '.bookheaven')).existsSync()) {
-      return 'That folder already holds a BookHeaven library. Use "Switch to another library" instead.';
+      return 'That folder already holds a Kikiyomu library. Use "Switch to another library" instead.';
     }
     final running = app.downloader.jobs().where((j) => j.status == 'running').length;
     if (running > 0) return 'A story download is running. Wait for it to finish, then move.';
@@ -74,11 +84,13 @@ class LibraryMover {
     // 2. Copy.
     progress.value = const MoveProgress('Counting files…');
     final files = <File>[];
+    final mp3Folders = [for (final r in app.db.query("SELECT path FROM books WHERE format='mp3dir'")) r['path'] as String];
     var total = 0;
     await for (final e in Directory(from).list(recursive: true, followLinks: false)) {
       if (e is! File) continue;
       // Downloaded web pages are a cache; not worth moving.
       if (p.isWithin(app.paths.webCache, e.path)) continue;
+      if (!belongsToLibrary(p.relative(e.path, from: from), mp3Folders)) continue;
       files.add(e);
       total += await e.length();
     }
@@ -138,7 +150,19 @@ class LibraryMover {
     if (deleteOld) {
       progress.value = const MoveProgress('Removing the old folder…');
       try {
-        await Directory(from).delete(recursive: true);
+        // Only what was copied (plus the web cache), then folders left empty.
+        for (final f in files) {
+          await f.delete();
+        }
+        final web = Directory(app.paths.webCache);
+        if (await web.exists()) await web.delete(recursive: true);
+        final dirs = await Directory(from).list(recursive: true, followLinks: false).where((e) => e is Directory).toList();
+        dirs.sort((a, b) => b.path.length.compareTo(a.path.length));
+        for (final d in [...dirs, Directory(from)]) {
+          final rel = p.relative(d.path, from: from);
+          if (rel != '.' && !belongsToLibrary(rel, mp3Folders)) continue;
+          if (await (d as Directory).list().isEmpty) await d.delete();
+        }
       } catch (e) {
         _log('Could not delete everything in $from: $e');
       }

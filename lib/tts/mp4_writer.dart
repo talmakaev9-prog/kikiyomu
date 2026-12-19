@@ -17,6 +17,9 @@ class _Frames {
   int get bytes => sizes.fold(0, (a, b) => a + b);
 }
 
+/// Number of whole ADTS frames in [b], as [M4bWriter] will mux them.
+int countAdtsFrames(Uint8List b) => _scanAdts(b).sizes.length;
+
 _Frames _scanAdts(Uint8List b) {
   final sizes = <int>[];
   final offsets = <int>[];

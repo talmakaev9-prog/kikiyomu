@@ -17,7 +17,7 @@ class PickedVoice {
 }
 
 /// Browse every provider's voices, filter by language, gender and style,
-/// preview, pick one. [kokoroOnly]: BookHeaven and Kokoro servers only (for
+/// preview, pick one. [kokoroOnly]: Kikiyomu and Kokoro servers only (for
 /// server builds).
 Future<PickedVoice?> showVoicePicker(BuildContext context, {String? lang, String? engine, bool kokoroOnly = false}) =>
     showModalBottomSheet<PickedVoice>(
@@ -112,7 +112,7 @@ class _VoicePickerState extends State<VoicePicker> {
               padding: const EdgeInsets.only(right: 6),
               child: ChoiceChip(
                 avatar: Icon(engineIcon(id), size: 16),
-                label: Text(id == 'kokoro-remote' ? 'BookHeaven' : app.providers.nameOf(id)),
+                label: Text(id == 'kokoro-remote' ? 'Kikiyomu' : app.providers.nameOf(id)),
                 selected: _engine == id,
                 onSelected: (_) => setState(() {
                   _engine = id;
@@ -246,6 +246,6 @@ Future<int?> pickVoiceAsProfile(BuildContext context, {String? lang, String? eng
   if (v == null) return null;
   final app = AppServices.I;
   final kokoro = kokoroPreset(v.voice);
-  final who = v.engine == 'kokoro-remote' ? 'BookHeaven' : app.providers.nameOf(v.engine);
+  final who = v.engine == 'kokoro-remote' ? 'Kikiyomu' : app.providers.nameOf(v.engine);
   return app.voices.save(name: '$who · ${kokoro?.name ?? v.name}', engine: v.engine, voice: v.voice, lang: v.lang);
 }

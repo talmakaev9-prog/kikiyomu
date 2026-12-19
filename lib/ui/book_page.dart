@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
@@ -6,6 +7,7 @@ import 'package:path/path.dart' as p;
 import '../app_state.dart';
 import '../audio/audiobook_pack.dart';
 import '../audio/player_screen.dart';
+import '../core/debug_log.dart';
 import '../core/models.dart';
 import '../core/native.dart';
 import '../epub/epub.dart';
@@ -33,6 +35,7 @@ class _BookPageState extends State<BookPage> {
   void initState() {
     super.initState();
     final b = app.library.bookById(widget.bookId);
+    DebugLog.info('book', 'Book page: "${b?.title}" (${b?.format})');
     if (b != null) _loadToc(b);
   }
 
@@ -63,9 +66,11 @@ class _BookPageState extends State<BookPage> {
   Future<void> _loadToc(Book b) async {
     if (b.format != 'epub') return;
     try {
-      final e = EpubFile.open(await File(app.library.absPath(b)).readAsBytes());
-      if (mounted) setState(() => _toc = e.toc.where((t) => t.depth == 0).toList());
-    } catch (_) {}
+      final toc = await _readToc(app.library.absPath(b));
+      if (mounted) setState(() => _toc = toc);
+    } catch (e) {
+      DebugLog.info('book', 'No table of contents for "${b.title}": $e');
+    }
   }
 
   void _read(Book b, {String? href}) =>
@@ -75,12 +80,12 @@ class _BookPageState extends State<BookPage> {
     final ab = app.audio.audiobookForBook(b.id);
     if (ab == null) return;
     await app.player.openAudiobook(ab);
-    if (mounted) Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlayerScreen(audiobook: ab)));
+    if (mounted) openPlayer(context);
   }
 
   Future<void> _playParts(Book b) async {
     await app.player.openParts(b);
-    if (mounted) Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PlayerScreen()));
+    if (mounted) openPlayer(context);
   }
 
   Future<void> _edit(Book b) async {
@@ -126,7 +131,7 @@ class _BookPageState extends State<BookPage> {
     await Native.saveFile(path, p.basename(path), mimeType: 'text/markdown');
   }
 
-  /// A ZIP anyone can unzip and play; BookHeaven imports it with read-along.
+  /// A ZIP anyone can unzip and play; Kikiyomu imports it with read-along.
   Future<void> _exportAudiobook(Book b) async {
     toast(context, 'Preparing the audiobook ZIP…');
     String? path;
@@ -293,7 +298,7 @@ class _BookPageState extends State<BookPage> {
                                           builder: (ctx) => AlertDialog(
                                             title: const Text('No audio for this language'),
                                             content: Text(
-                                                'Audiobooks can be made in English, Japanese and Mandarin Chinese. ${langName(b.language)} books can be read and looked up, but there is no voice for them yet.'),
+                                                'There is no voice for ${langName(b.language)} books yet. They can still be read and looked up. If the language is wrong, change it with ⋮ → Edit details.'),
                                             actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
                                           ),
                                         ),
@@ -437,9 +442,39 @@ class _BookPageState extends State<BookPage> {
             '${(a.locator.totalProgression * 100).round()}%',
             if (a.note != null && a.note!.isNotEmpty) a.note!,
           ].join(' · ')),
-          trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => app.library.deleteAnnotation(a.id)),
+          trailing: IconButton(tooltip: 'Delete', icon: const Icon(Icons.delete_outline), onPressed: () => _deleteNote(a)),
+          onTap: () => _openNote(b, a),
         ),
     ]);
+  }
+
+  /// Jump to where a note was made: the player for audio bookmarks, the reader
+  /// otherwise (a CFI spot opens the web reader, which is the one that knows CFIs).
+  Future<void> _openNote(Book b, Annotation a) async {
+    final loc = a.locator;
+    if (a.kind == 'audio' || loc.audioMs != null) {
+      final ab = app.audio.audiobookForBook(b.id);
+      if (ab == null) return;
+      await app.player.openAudiobook(ab, startAtMs: loc.audioMs ?? 0);
+      if (mounted) openPlayer(context);
+      return;
+    }
+    if (b.isAudio) return;
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => ReaderScreen(book: b, initialCfi: loc.cfi, initialHref: loc.cfi == null ? loc.chapterHref : null)));
+  }
+
+  /// Deleting a highlight or note by mistake is easy here, so it can be undone.
+  void _deleteNote(Annotation a) {
+    app.library.deleteAnnotation(a.id);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: const Text('Deleted'),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () => app.library.addAnnotation(a.bookId, a.kind, a.locator, color: a.color, note: a.note, text: a.text),
+        ),
+      ));
   }
 
   Widget _details(Book b, WebSource? src) {
@@ -518,3 +553,7 @@ class _TabsHeader extends SliverPersistentHeaderDelegate {
   @override
   bool shouldRebuild(covariant _TabsHeader old) => old.tabs != tabs || old.color != color;
 }
+
+/// Top-level chapters of an EPUB, parsed off the UI thread: unzipping a whole book there stalls the page.
+Future<List<EpubTocItem>> _readToc(String path) =>
+    Isolate.run(() => EpubFile.open(File(path).readAsBytesSync()).toc.where((t) => t.depth == 0).toList());

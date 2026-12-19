@@ -191,9 +191,9 @@ final List<ProviderKind> kProviderKinds = [
 ProviderKind? providerKind(String id) => kProviderKinds.where((k) => k.id == id).firstOrNull;
 
 /// Built-in providers that are always there.
-const kBuiltInProviders = ['kokoro-remote', 'pocket-local', 'kokoro-local', 'os-tts'];
+const kBuiltInProviders = ['kokoro-remote', 'pocket-local', 'kokoro-local', 'piper-local', 'os-tts'];
 
-/// All providers: BookHeaven (default), the phone's engines, and the ones the
+/// All providers: Kikiyomu (default), the phone's engines, and the ones the
 /// user added. The scheduler, the voice picker and the badges ask here.
 class ProviderRegistry {
   ProviderRegistry(this.app);
@@ -219,7 +219,7 @@ class ProviderRegistry {
     switch (id) {
       case 'kokoro-remote':
         return app.tts.remote;
-      case 'pocket-local' || 'kokoro-local':
+      case 'pocket-local' || 'kokoro-local' || 'piper-local':
         return app.tts.localEngine(id);
       case 'os-tts':
         return os;
@@ -242,9 +242,10 @@ class ProviderRegistry {
   // ------------------------------------------------------ sync descriptions
 
   String nameOf(String id) => switch (id) {
-        'kokoro-remote' => 'BookHeaven',
+        'kokoro-remote' => 'Kikiyomu',
         'pocket-local' => 'Pocket TTS',
         'kokoro-local' => 'Kokoro on this phone',
+        'piper-local' => 'Piper on this phone',
         'os-tts' => "Phone's voices",
         _ => config(ProviderConfig.rowOf(id) ?? -1)?.name ?? 'Missing provider',
       };
@@ -253,7 +254,7 @@ class ProviderRegistry {
     switch (id) {
       case 'kokoro-remote':
         return ProviderPlace.bookheaven;
-      case 'pocket-local' || 'kokoro-local' || 'os-tts':
+      case 'pocket-local' || 'kokoro-local' || 'piper-local' || 'os-tts':
         return ProviderPlace.device;
     }
     final c = config(ProviderConfig.rowOf(id) ?? -1);

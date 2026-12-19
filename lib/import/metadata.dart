@@ -106,7 +106,7 @@ Future<DetectedFormat> detectFormat(String path) async {
 BookMeta epubMeta(Uint8List bytes) {
   final e = EpubFile.open(bytes);
   if (e.encrypted) {
-    throw FormatException2('This EPUB is DRM-protected (Adobe or similar). BookHeaven does not remove DRM.');
+    throw FormatException2('This EPUB is DRM-protected (Adobe or similar). Kikiyomu does not remove DRM.');
   }
   final m = BookMeta()
     ..title = e.meta.title
@@ -138,7 +138,7 @@ BookMeta mobiMeta(Uint8List b) {
   final compression = bd.getUint16(r0);
   final encryption = bd.getUint16(r0 + 12);
   if (encryption != 0) {
-    throw FormatException2('This Kindle book is DRM-protected. BookHeaven does not remove DRM; '
+    throw FormatException2('This Kindle book is DRM-protected. Kikiyomu does not remove DRM; '
         'only DRM-free MOBI/AZW3 files can be read.');
   }
   if (compression == 17480) {

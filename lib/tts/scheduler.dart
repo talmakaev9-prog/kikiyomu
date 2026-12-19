@@ -57,7 +57,7 @@ class TtsJob {
   String? get error => row['error'] as String?;
   int get audioMs => row['audio_ms_done'] as int? ?? 0;
 
-  /// 'phone' or 'server' (built by BookHeaven Server).
+  /// 'phone' or 'server' (built by Kikiyomu Server).
   String get place => row['place'] as String? ?? 'phone';
   bool get onServer => place == 'server';
 
@@ -78,7 +78,7 @@ class TtsJob {
 const _phoneOnly = "COALESCE(place,'phone')='phone'";
 
 /// Language routing: which languages can be generated at all (each also
-/// needs a voice profile; BookHeaven covers the Kokoro languages).
+/// needs a voice profile; Kikiyomu covers the Kokoro languages).
 bool canGenerateLanguage(String lang) {
   final l = lang.split('-').first.toLowerCase();
   return l.isEmpty || kBookLanguages.contains(l);
@@ -99,13 +99,14 @@ class TtsScheduler {
   final ValueNotifier<String?> status = ValueNotifier(null);
   final ValueNotifier<int?> etaSeconds = ValueNotifier(null);
 
-  bool _running = false;
+  int _lanes = 0; // run loops alive, at most booksAtOnce
+  int _remoteBusy = 0; // Kikiyomu Server requests in flight, across all books
   int _serviceRefs = 0;
   final Set<String> _serviceReasons = {};
   DeviceStatus _device = const DeviceStatus(thermal: 0, battery: 100, charging: true);
   DateTime _deviceAt = DateTime.fromMillisecondsSinceEpoch(0);
   final Map<String, double> _charsPerSec = {}; // per engine group, EMA
-  Future<void> _encodeChain = Future.value();
+  final Map<int, Future<void>> _encodeChains = {}; // one per book, so books transcode side by side
   final Set<String> _encoding = {};
   DateTime _lastNotify = DateTime.fromMillisecondsSinceEpoch(0);
 
@@ -120,7 +121,7 @@ class TtsScheduler {
     _serviceRefs++;
     if (_serviceRefs == 1) {
       try {
-        await Native.startGenerationService('BookHeaven', reason);
+        await Native.startGenerationService('Kikiyomu', reason);
       } catch (e) {
         debugPrint('service start failed: $e');
       }
@@ -157,13 +158,30 @@ class TtsScheduler {
 
   Future<TtsEngine?> _loadLocal(String id) async {
     try {
+      if (id == 'piper-local') {
+        final installed = {
+          for (final s in ModelManager.piper)
+            if (app.models.files(s) case final f?) s.id: (s.lang!, s.name, f),
+        };
+        if (installed.isEmpty) return null;
+        final workers = app.settings.get<int>(workersKey);
+        return PiperLocalEngine(
+          installed,
+          workers: workers,
+          start: (f) => SherpaPool.start(f,
+              workers: workers,
+              threads: app.settings.get<int>(threadsKey),
+              provider: _desktop && app.settings.get<String>('localDevice') == 'gpu' ? 'cuda' : 'cpu'),
+        );
+      }
       final spec = id == 'pocket-local' ? ModelManager.pocket : ModelManager.kokoro;
       final files = app.models.files(spec);
       if (files == null) return null;
       final pool = await SherpaPool.start(
         files,
-        workers: app.settings.get<int>('localWorkers'),
-        threads: app.settings.get<int>('localThreads'),
+        workers: app.settings.get<int>(workersKey),
+        threads: app.settings.get<int>(threadsKey),
+        provider: _desktop && app.settings.get<String>('localDevice') == 'gpu' ? 'cuda' : 'cpu',
       );
       return id == 'pocket-local'
           ? PocketLocalEngine(files, pool)
@@ -181,7 +199,7 @@ class TtsScheduler {
     _local.clear();
   }
 
-  /// Any provider by id: BookHeaven, the phone's engines, or one the user added.
+  /// Any provider by id: Kikiyomu, the phone's engines, or one the user added.
   Future<TtsEngine?> engine(String id) => app.providers.get(id);
 
   // ------------------------------------------------------------------- jobs
@@ -294,7 +312,7 @@ class TtsScheduler {
     );
   }
 
-  /// Same key as before for the built-in engines (and BookHeaven Server);
+  /// Same key as before for the built-in engines (and Kikiyomu Server);
   /// added providers also hash their model.
   String _chunkHash(String text, String engine, String voice, double speed, String lang) => sha1
       .convert(utf8.encode('${app.providers.cacheTag(engine)}|$voice|${speed.toStringAsFixed(2)}|$lang|$kSampleRate|$text'))
@@ -409,8 +427,26 @@ class TtsScheduler {
     return d.charging; // Wi-Fi is enforced by WorkManager constraints for scheduled checks.
   }
 
-  /// Job the run loop is working on right now (null when idle).
-  int? _activeJobId;
+  /// Jobs the run loops are working on right now (empty when idle).
+  final Set<int> _active = {};
+
+  /// Their books: two jobs of one book share its parts folder, so they never run together.
+  final Set<int> _activeBooks = {};
+
+  /// Replaces the real work of a job in scheduler tests.
+  @visibleForTesting
+  Future<void> Function(TtsJob)? runJobOverride;
+
+  // Settings travel with the library folder, so the desktop keeps its own keys: a phone that
+  // opens the same library must not inherit a PC's GPU, core split or parallel books.
+  static final bool _desktop = Platform.isWindows || Platform.isLinux;
+  static String get workersKey => _desktop ? 'desktopWorkers' : 'localWorkers';
+  static String get threadsKey => _desktop ? 'desktopThreads' : 'localThreads';
+
+  int get _maxLanes => _desktop ? app.settings.get<int>('booksAtOnce').clamp(1, 8).toInt() : 1;
+
+  /// True while any audiobook is being generated on this device.
+  bool get busy => _active.isNotEmpty;
 
   /// Job the user asked to run next ("Run now"), ahead of the queue.
   int? _priorityJobId;
@@ -444,13 +480,14 @@ class TtsScheduler {
       app.db.update('tts_jobs', {'failed_chunks': 0}, 'id=?', [jobId]);
     }
     if (j.status != 'running') {
-      if (_activeJobId != jobId) {
+      if (!_active.contains(jobId)) {
         app.db.exec("UPDATE tts_chunks SET status='pending' WHERE job_id=? AND status='running'", [jobId]);
       }
       app.db.update('tts_jobs', {'status': 'queued', 'error': null, 'updated_at': nowMs()}, 'id=?', [jobId]);
     }
-    final active = _activeJobId;
-    if (active != null && active != jobId) {
+    // A running book yields only when every slot is taken.
+    final active = _active.length >= _maxLanes ? _active.where((id) => id != jobId).firstOrNull : null;
+    if (active != null) {
       // Yield: the running job's workers stop after their current part.
       app.db.update('tts_jobs', {'status': 'queued', 'updated_at': nowMs()}, 'id=?', [active]);
       status.value = 'Switching to the book you chose…';
@@ -474,7 +511,7 @@ class TtsScheduler {
     for (final id in ids) {
       app.db.update('tts_jobs', {'status': 'paused', 'updated_at': nowMs()}, 'id=?', [id]);
     }
-    for (var i = 0; i < 160 && _activeJobId != null; i++) {
+    for (var i = 0; i < 160 && _active.isNotEmpty; i++) {
       await Future.delayed(const Duration(milliseconds: 250));
     }
     return ids;
@@ -490,7 +527,7 @@ class TtsScheduler {
     }
     if (j == null || !const {'running', 'queued', 'waiting', 'paused_timeout'}.contains(j.status)) return;
     app.db.update('tts_jobs', {'status': 'paused', 'error': null, 'updated_at': nowMs()}, 'id=?', [jobId]);
-    if (_activeJobId == jobId) status.value = 'Pausing… finishing the current part';
+    if (_active.contains(jobId)) status.value = 'Pausing… finishing the current part';
     DebugLog.info('tts', 'Job $jobId paused');
   }
 
@@ -500,7 +537,7 @@ class TtsScheduler {
       return;
     }
     // A part that was mid-synthesis when the job paused goes back in line.
-    if (_activeJobId != jobId) {
+    if (!_active.contains(jobId)) {
       app.db.exec("UPDATE tts_chunks SET status='pending' WHERE job_id=? AND status='running'", [jobId]);
     }
     app.db.update('tts_jobs', {'status': 'queued', 'error': null, 'updated_at': nowMs()}, 'id=?', [jobId]);
@@ -523,10 +560,10 @@ class TtsScheduler {
     if (job(jobId)?.onServer ?? false) return app.serverBuilds.cancel(jobId);
     app.db.update('tts_jobs', {'status': 'cancelled', 'updated_at': nowMs()}, 'id=?', [jobId]);
     DebugLog.info('tts', 'Job $jobId cancelled');
-    if (_activeJobId == jobId) {
+    if (_active.contains(jobId)) {
       status.value = 'Cancelling…';
       // Let the workers notice and stop before removing the job's data.
-      for (var i = 0; i < 120 && _activeJobId == jobId; i++) {
+      for (var i = 0; i < 120 && _active.contains(jobId); i++) {
         await Future.delayed(const Duration(milliseconds: 250));
       }
     }
@@ -536,7 +573,7 @@ class TtsScheduler {
   Future<void> deleteJob(int jobId) async {
     final j = job(jobId);
     if (j != null && j.onServer) return app.serverBuilds.remove(jobId);
-    if (j != null && (j.status == 'running' || _activeJobId == jobId)) {
+    if (j != null && (j.status == 'running' || _active.contains(jobId))) {
       await cancel(jobId);
       return;
     }
@@ -590,43 +627,55 @@ class TtsScheduler {
   }
 
   void kick() {
-    if (_running || app.libraryMoved) return;
-    _running = true;
-    unawaited(_run().whenComplete(() => _running = false));
+    if (app.libraryMoved) return;
+    // One run loop per book generating at once; a loop with nothing to claim ends at once.
+    while (_lanes < _maxLanes) {
+      _lanes++;
+      unawaited(_run().whenComplete(() => _lanes--));
+    }
   }
 
   Future<void> _run() async {
     var acquired = false;
     try {
       while (true) {
+        // booksAtOnce was lowered: this loop ends once the others fill the slots.
+        if (_active.length >= _maxLanes) break;
         Map<String, Object?>? r;
-        if (_priorityJobId != null) {
+        if (_priorityJobId != null && !_active.contains(_priorityJobId)) {
           r = app.db.first("SELECT * FROM tts_jobs WHERE id=? AND status IN ('queued','running') AND $_phoneOnly", [_priorityJobId]);
           if (r == null) _priorityJobId = null;
+          if (r != null && _activeBooks.contains(r['book_id'])) r = null; // its book is busy: it goes first once free
         }
-        r ??= app.db.first("SELECT * FROM tts_jobs WHERE status IN ('queued','running') AND $_phoneOnly ORDER BY id LIMIT 1");
+        final skip = _activeBooks.isEmpty ? '' : 'AND book_id NOT IN (${_activeBooks.join(',')})';
+        r ??= app.db.first("SELECT * FROM tts_jobs WHERE status IN ('queued','running') AND $_phoneOnly $skip ORDER BY id LIMIT 1");
         if (r == null) break;
+        // Claim it before the first await, so another run loop cannot take it too.
+        final j = TtsJob(r);
+        _active.add(j.id);
+        _activeBooks.add(j.bookId);
         if (!acquired) {
           acquired = true;
           await acquireService('Generating audiobook');
         }
-        final j = TtsJob(r);
         app.db.update('tts_jobs', {'status': 'running', 'updated_at': nowMs()}, 'id=?', [j.id]);
-        _activeJobId = j.id;
         try {
-          await _runJob(j);
+          await (runJobOverride ?? _runJob)(j);
         } catch (e, st) {
           DebugLog.error('tts', 'Job ${j.id} failed: $e', st);
           // Do not turn a pause or cancel into "failed".
           if (_jobActive(j.id)) app.db.update('tts_jobs', {'status': 'failed', 'error': e.toString()}, 'id=?', [j.id]);
         } finally {
-          _activeJobId = null;
+          _active.remove(j.id);
+          _activeBooks.remove(j.bookId);
           if (!_jobActive(j.id)) status.value = null;
         }
       }
     } finally {
-      status.value = null;
-      etaSeconds.value = null;
+      if (_active.isEmpty) {
+        status.value = null;
+        etaSeconds.value = null;
+      }
       if (acquired) await releaseService('Generating audiobook');
     }
   }
@@ -697,7 +746,7 @@ class TtsScheduler {
         progressTimer.cancel();
         return _runJob(again);
       }
-      await _encodeChain;
+      await _encodeChains[book.id];
     } finally {
       progressTimer.cancel();
     }
@@ -711,7 +760,7 @@ class TtsScheduler {
     final pendingCh = app.db.scalar("SELECT COUNT(*) FROM tts_chapters WHERE job_id=? AND status!='encoded'", [j.id]) as int? ?? 0;
     if (pendingCh > 0) {
       _scheduleReadyChapters(j.id, book);
-      await _encodeChain;
+      await _encodeChains[book.id];
     }
     status.value = 'Writing audiobook';
     await _finalize(j, book);
@@ -801,6 +850,11 @@ class TtsScheduler {
           continue;
         }
       }
+      // The server gets at most remoteParallel requests from this install, however many books run.
+      if (eng.id == 'kokoro-remote' && _remoteBusy >= app.settings.get<int>('remoteParallel').clamp(1, 4)) {
+        await Future.delayed(const Duration(milliseconds: 500));
+        continue;
+      }
       final c = _claim(j.id, eng.id);
       if (c == null) return;
       final id = c['id'] as int;
@@ -815,6 +869,8 @@ class TtsScheduler {
       final speakText = ((eng.id == 'pocket-local' || eng.id == 'kokoro-local') && lang == 'en') ? normalizeEnglish(text) : text;
       final sw = Stopwatch()..start();
       try {
+        final ours = eng.id == 'kokoro-remote';
+        if (ours) _remoteBusy++;
         final pcm = await synthesizeFitting(
           eng,
           speakText,
@@ -825,7 +881,9 @@ class TtsScheduler {
             normalize: normalize,
             wantWords: eng.supportsWordTimings && app.settings.get<bool>('readAlongWords'),
           ),
-        );
+        ).whenComplete(() {
+          if (ours) _remoteBusy--;
+        });
         sw.stop();
         final path = p.join(_cacheDir, '${c['hash']}.pcm');
         final sampleCount = await processAndSaveChunk(pcm.samples, pcm.sampleRate, kSampleRate, path);
@@ -969,8 +1027,8 @@ class TtsScheduler {
     if (st == 'encoded') return;
     final key = '$jobId:$chapter';
     if (!_encoding.add(key)) return;
-    // Encoding runs in parallel with synthesis, one chapter at a time.
-    _encodeChain = _encodeChain.then((_) => _encodeChapter(jobId, book, chapter)).catchError((e) {
+    // Encoding runs in parallel with synthesis, one chapter at a time per book.
+    _encodeChains[book.id] = (_encodeChains[book.id] ?? Future.value()).then((_) => _encodeChapter(jobId, book, chapter)).catchError((e) {
       debugPrint('encode failed: $e');
     }).whenComplete(() => _encoding.remove(key));
   }
@@ -1258,8 +1316,8 @@ class TtsScheduler {
 
   // ------------------------------------------------------------- benchmark
 
-  /// Tries 1×4, 2×2 and 4×1 (workers × threads) and keeps the fastest.
-  Future<String> benchmarkLocal(String engineId) async {
+  /// Tries each split of [cores] (1×4, 2×2 and 4×1 for the default 4) and keeps the fastest.
+  Future<String> benchmarkLocal(String engineId, {int cores = 4}) async {
     const sample = 'The quick brown fox jumps over the lazy dog. It was a bright cold day in April, and the clocks were striking thirteen.';
     final results = <String, double>{};
     final spec = engineId == 'pocket-local' ? ModelManager.pocket : ModelManager.kokoro;
@@ -1272,7 +1330,7 @@ class TtsScheduler {
       if (wavs.isEmpty) return 'No Pocket TTS voices found in the model folder.';
       voice = wavs.first;
     }
-    for (final cfg in const [(1, 4), (2, 2), (4, 1)]) {
+    for (final cfg in coreSplits(cores)) {
       final pool = await SherpaPool.start(files, workers: cfg.$1, threads: cfg.$2);
       try {
         final sw = Stopwatch()..start();
@@ -1291,9 +1349,23 @@ class TtsScheduler {
     }
     final best = results.entries.reduce((a, b) => a.value >= b.value ? a : b);
     final parts = best.key.split('×');
-    app.settings.set('localWorkers', int.parse(parts[0]));
-    app.settings.set('localThreads', int.parse(parts[1]));
+    app.settings.set(workersKey, int.parse(parts[0]));
+    app.settings.set(threadsKey, int.parse(parts[1]));
     app.settings.set('localBenchmark', {for (final e in results.entries) e.key: double.parse(e.value.toStringAsFixed(2))});
     return results.entries.map((e) => '${e.key}: ${e.value.toStringAsFixed(2)}× real time').join('\n') + '\nUsing ${best.key}.';
   }
+}
+
+/// Ways to split [cores] into workers × threads for the local engine: 1, 2, 4… workers,
+/// at most 8 of each (SherpaPool's limits), never more than [cores] in all.
+List<(int, int)> coreSplits(int cores) {
+  final c = cores.clamp(1, 64).toInt();
+  return [for (var w = 1; w <= c && w <= 8; w *= 2) (w, (c ~/ w).clamp(1, 8).toInt())];
+}
+
+/// The split used before a benchmark: about 4 threads per worker, all [cores] used where they divide.
+(int, int) defaultSplit(int cores) {
+  final c = cores.clamp(1, 64).toInt();
+  final w = ((c + 3) ~/ 4).clamp(1, 8).toInt();
+  return (w, (c ~/ w).clamp(1, 8).toInt());
 }

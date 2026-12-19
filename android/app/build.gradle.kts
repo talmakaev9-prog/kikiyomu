@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 import java.io.FileInputStream
 
@@ -15,7 +16,14 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
 
+// `flutter build appbundle --dart-define=PLAY=true`: the Google Play build. Flutter hands
+// dart-defines to Gradle as comma-separated base64, so the one flag switches Dart and the manifest.
+val playBuild = (project.findProperty("dart-defines") as String?).orEmpty()
+    .split(",")
+    .any { it.isNotEmpty() && String(Base64.getDecoder().decode(it)) == "PLAY=true" }
+
 android {
+    if (playBuild) sourceSets.getByName("release").manifest.srcFile("src/play/AndroidManifest.xml")
     namespace = "com.sutekihost.bookheaven"
     compileSdk = maxOf(flutter.compileSdkVersion, 36)
     ndkVersion = flutter.ndkVersion
@@ -28,7 +36,7 @@ android {
     defaultConfig {
         applicationId = "com.sutekihost.bookheaven"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }

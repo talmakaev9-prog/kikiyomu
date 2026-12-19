@@ -28,6 +28,10 @@ import 'web/downloader.dart';
 class AppServices with WidgetsBindingObserver {
   AppServices._(this.paths, this.settings, this.db);
 
+  /// An open library without the player, local server or background jobs.
+  @visibleForTesting
+  AppServices.forTest(this.paths, this.settings, this.db);
+
   static AppServices? _instance;
   static AppServices get I => _instance!;
   static bool get ready => _instance != null;

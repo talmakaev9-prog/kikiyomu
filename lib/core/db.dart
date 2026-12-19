@@ -253,7 +253,7 @@ class Db {
       }
     }
     if (v < 2) {
-      // Server builds: where a job runs, and the session id BookHeaven Server
+      // Server builds: where a job runs, and the session id Kikiyomu Server
       // gave it, so a closed app can pick the build up again.
       final cols = {for (final r in db.select('PRAGMA table_info(tts_jobs)')) r['name'] as String};
       if (!cols.contains('place')) db.execute("ALTER TABLE tts_jobs ADD COLUMN place TEXT NOT NULL DEFAULT 'phone'");

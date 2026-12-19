@@ -41,7 +41,8 @@ class ReaderScreen extends StatelessWidget {
     // "No readable text" failure on scanned ones. Text reflow is still offered
     // from the PDF reader's error panel.
     if (book.isPdf) return PdfReaderScreen(book: book);
-    if (AppServices.I.settings.get<String>('readerEngine') == 'native' && initialCfi == null) {
+    // Linux has no webview: always the native reader, which explains formats it cannot open.
+    if (Platform.isLinux || AppServices.I.settings.get<String>('readerEngine') == 'native' && initialCfi == null) {
       return NativeReaderScreen(book: book, initialHref: initialHref);
     }
     return EbookReader(book: book, initialCfi: initialCfi, initialHref: initialHref);
@@ -708,7 +709,7 @@ class _EbookReaderState extends State<EbookReader> with WidgetsBindingObserver {
     if (!mounted) return;
     await app.player.openAudiobook(ab, startAtMs: startMs);
     if (!mounted) return;
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlayerScreen(audiobook: ab)));
+    openPlayer(context);
   }
 
   @override

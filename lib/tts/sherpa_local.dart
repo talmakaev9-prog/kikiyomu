@@ -9,7 +9,7 @@ import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 import 'engine.dart';
 
 /// Which on-device model a pool runs.
-enum LocalModelKind { pocket, kokoro }
+enum LocalModelKind { pocket, kokoro, piper }
 
 /// Paths for a sherpa-onnx model package found under models/.
 class LocalModelFiles {
@@ -45,6 +45,14 @@ class LocalModelFiles {
       };
       if (m.values.any((v) => v == null)) return null;
       return LocalModelFiles(kind, root, m.map((k, v) => MapEntry(k, v!)));
+    }
+    if (kind == LocalModelKind.piper) {
+      final model = _find(all, (n) => n.endsWith('.onnx'));
+      final tokens = _find(all, (n) => n == 'tokens.txt');
+      final esp = all.map((f) => p.split(f.path)).where((s) => s.contains('espeak-ng-data')).firstOrNull;
+      if (model == null || tokens == null || esp == null) return null;
+      final dataDir = p.joinAll(esp.sublist(0, esp.indexOf('espeak-ng-data') + 1));
+      return LocalModelFiles(kind, root, {'model': model, 'tokens': tokens, 'dataDir': dataDir});
     }
     final model = _find(all, (n) => n.startsWith('model') && n.endsWith('.onnx'));
     final voices = _find(all, (n) => n == 'voices.bin');
@@ -98,6 +106,7 @@ class SherpaPool {
   final LocalModelFiles files;
   final int workers;
   final int threads;
+  String _provider = 'cpu';
   final List<_Worker> _workers = [];
   final List<_Job> _queue = [];
   final Map<int, _Job> _inFlight = {};
@@ -106,8 +115,10 @@ class SherpaPool {
   var _nextId = 0;
   bool _disposed = false;
 
-  static Future<SherpaPool> start(LocalModelFiles files, {int workers = 1, int threads = 4}) async {
+  /// [provider] is 'cpu' or 'cuda' (needs the CUDA build of the sherpa-onnx libraries).
+  static Future<SherpaPool> start(LocalModelFiles files, {int workers = 1, int threads = 4, String provider = 'cpu'}) async {
     final pool = SherpaPool._(files, workers.clamp(1, 8).toInt(), threads.clamp(1, 8).toInt());
+    pool._provider = provider;
     await pool._init();
     return pool;
   }
@@ -147,7 +158,7 @@ class SherpaPool {
         }
       }
     });
-    final cfg = <String, String>{...files.files, 'kind': files.kind.name, 'threads': '$threads'};
+    final cfg = <String, String>{...files.files, 'kind': files.kind.name, 'threads': '$threads', 'provider': _provider};
     for (var i = 0; i < workers; i++) {
       ready.add(Completer<SendPort>());
       final iso = await Isolate.spawn(_entry, [_rx.sendPort, i, cfg], debugName: 'tts-$i');
@@ -217,6 +228,14 @@ class SherpaPool {
             tokenScoresJson: cfg['tokenScoresJson']!,
           ),
           numThreads: threads,
+          provider: cfg['provider'] ?? 'cpu',
+          debug: false,
+        );
+      } else if (cfg['kind'] == 'piper') {
+        model = sherpa.OfflineTtsModelConfig(
+          vits: sherpa.OfflineTtsVitsModelConfig(model: cfg['model']!, tokens: cfg['tokens']!, dataDir: cfg['dataDir']!),
+          numThreads: threads,
+          provider: cfg['provider'] ?? 'cpu',
           debug: false,
         );
       } else {
@@ -228,6 +247,7 @@ class SherpaPool {
             lexicon: cfg['lexicon'] ?? '',
           ),
           numThreads: threads,
+          provider: cfg['provider'] ?? 'cpu',
           debug: false,
         );
       }
@@ -307,6 +327,48 @@ class PocketLocalEngine extends TtsEngine {
 
   @override
   Future<void> dispose() => pool.dispose();
+}
+
+/// Piper voices on the phone (one sherpa-onnx model per voice, installed one
+/// by one from Settings): the offline option for languages Kokoro lacks.
+/// [models] maps a voice id (the ModelSpec id) to its language and files;
+/// each voice's pool is started the first time it is used.
+class PiperLocalEngine extends TtsEngine {
+  PiperLocalEngine(this.models, {required this.workers, required this.start});
+  final Map<String, (String lang, String name, LocalModelFiles files)> models;
+  final int workers;
+  final Future<SherpaPool> Function(LocalModelFiles files) start;
+  final Map<String, Future<SherpaPool>> _pools = {};
+
+  @override
+  String get id => 'piper-local';
+  @override
+  String get label => 'Piper (local, on your phone)';
+  @override
+  bool get isRemote => false;
+  @override
+  EngineCaps get caps => EngineCaps(languages: {for (final m in models.values) m.$1}, sampleRate: 22050, maxChars: 300, maxParallel: workers);
+  @override
+  Future<bool> isAvailable() async => models.isNotEmpty;
+
+  @override
+  Future<List<Voice>> listVoices() async => [for (final e in models.entries) Voice(id: e.key, name: e.value.$2, lang: e.value.$1)];
+
+  @override
+  Future<PcmAudio> synthesize(String text, String voice, SynthParams params) async {
+    final m = models[voice];
+    if (m == null) throw EngineUnavailable('Piper voice not installed: $voice');
+    final pool = await _pools.putIfAbsent(voice, () => start(m.$3));
+    return pool.synth(text, speed: params.speed);
+  }
+
+  @override
+  Future<void> dispose() async {
+    for (final f in _pools.values) {
+      await (await f).dispose();
+    }
+    _pools.clear();
+  }
 }
 
 /// Kokoro multi-lang on the phone: offline fallback for Chinese (and Japanese

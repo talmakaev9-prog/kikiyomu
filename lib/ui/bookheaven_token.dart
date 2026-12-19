@@ -7,7 +7,7 @@ import '../tts/server_auth.dart';
 import '../tts/server_builds.dart';
 import 'widgets.dart';
 
-/// "BookHeaven access token" row: shows whether the app uses its own
+/// "Kikiyomu access token" row: shows whether the app uses its own
 /// self-registered token (with daily limits) or a token you made on the
 /// server with `bookheaven-server token add` (no limits), and lets you paste
 /// one in.
@@ -62,7 +62,7 @@ class _BookHeavenTokenTileState extends State<BookHeavenTokenTile> {
     final t = Theme.of(context);
     return ListTile(
       leading: Icon(Icons.key_outlined, color: _good == null ? null : (_good! ? Colors.green : t.colorScheme.error)),
-      title: const Text('BookHeaven access token'),
+      title: const Text('Kikiyomu access token'),
       subtitle: Text(_status),
       trailing: const Icon(Icons.edit_outlined),
       onTap: () async {
@@ -88,7 +88,7 @@ Future<void> showBookHeavenTokenDialog(BuildContext context) async {
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setD) => AlertDialog(
-        title: const Text('BookHeaven access token'),
+        title: const Text('Kikiyomu access token'),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('Paste the token you made on the server with\n'
               'bookheaven-server token add "My phone"\n'

@@ -296,7 +296,7 @@ class DictionaryService {
       final book = v.bookId == null ? null : app.library.bookById(v.bookId!);
       sb.writeln([esc(v.term), esc(v.reading), esc(v.definition), esc(v.sentence), esc(book?.title)].join(','));
     }
-    final path = p.join(app.paths.cache, 'bookheaven-vocabulary.csv');
+    final path = p.join(app.paths.cache, 'kikiyomu-vocabulary.csv');
     await File(path).writeAsString(sb.toString());
     return path;
   }

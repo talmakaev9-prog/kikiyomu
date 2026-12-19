@@ -2,6 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 
+/// Google Play build (`--dart-define=PLAY=true`): no "All files access", the
+/// library lives in the app's own storage. The same flag makes
+/// android/app/build.gradle.kts drop the permissions from the manifest.
+const kPlayBuild = bool.fromEnvironment('PLAY');
+
 /// Dart side of android/.../NativeBridge.kt. Everything platform-specific goes
 /// through here so an iOS implementation can be added behind the same calls.
 class Native {
@@ -22,7 +27,10 @@ class Native {
       switch (call.method) {
         case 'share':
           final p = SharePayload.fromMap(call.arguments);
-          if (p != null) _shareCtrl.add(p);
+          // Cold start: nobody listens until the library is open. Leave it
+          // pending on the platform side for initialShare().
+          if (p == null || !_shareCtrl.hasListener) return null;
+          _shareCtrl.add(p);
           await _ch.invokeMethod('clearShare');
           return null;
         case 'generationTimeout':

@@ -28,7 +28,7 @@ class SampleVoice {
 }
 
 /// Kokoro voices with the best-rated English output, the same ids the
-/// BookHeaven server uses.
+/// Kikiyomu server uses.
 const sampleVoices = [
   SampleVoice('af_heart', 'Heart', 'US · female'),
   SampleVoice('af_bella', 'Bella', 'US · female'),
@@ -549,7 +549,7 @@ class BrowserAudiobook extends ChangeNotifier {
     final safe = source.title.replaceAll(RegExp(r'[^\p{L}\p{N} _.-]', unicode: true), '').trim();
     final a = web.HTMLAnchorElement()
       ..href = url
-      ..download = '${safe.isEmpty ? 'BookHeaven' : safe} - sample.wav';
+      ..download = '${safe.isEmpty ? 'Kikiyomu' : safe} - sample.wav';
     web.document.body?.appendChild(a);
     a.click();
     a.remove();
@@ -673,7 +673,7 @@ class _AudiobookScreenState extends State<AudiobookScreen> {
       padding: const EdgeInsets.fromLTRB(0, 16, 0, 24),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(
-          'BookHeaven turns books into audiobooks. Try it on ${widget.source.title}, '
+          'Kikiyomu turns books into audiobooks. Try it on ${widget.source.title}, '
           'from ${widget.source.startLabel.toLowerCase()}.',
           style: t.textTheme.titleMedium?.copyWith(height: 1.4),
         ),
@@ -791,7 +791,7 @@ class _AudiobookScreenState extends State<AudiobookScreen> {
           const SizedBox(height: 16),
           _Notice(
             icon: Icons.phone_android,
-            text: 'On Android, BookHeaven does this for the whole book: one M4B file with chapter marks, '
+            text: 'On Android, Kikiyomu does this for the whole book: one M4B file with chapter marks, '
                 'generated in the background and resumed if the phone restarts.',
           ),
         ]),

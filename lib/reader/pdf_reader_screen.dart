@@ -149,7 +149,7 @@ class _LibraryPdfHost extends PdfReaderHost {
       }
     } on FileSystemException catch (e) {
       log('Preflight could not read the file', error: e);
-      return 'BookHeaven is not allowed to read this file (${e.osError?.message ?? e.message}). '
+      return 'Kikiyomu is not allowed to read this file (${e.osError?.message ?? e.message}). '
           'Check All files access in Android settings.';
     }
     return null;

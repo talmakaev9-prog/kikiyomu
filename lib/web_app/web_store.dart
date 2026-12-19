@@ -159,7 +159,7 @@ class WebStore extends ChangeNotifier {
       final s = web.window.localStorage.getItem(_settingsKey);
       if (s != null) _settings = Map<String, dynamic>.from(jsonDecode(s) as Map);
     } catch (e) {
-      debugPrint('BookHeaven: catalogue unreadable, starting empty: $e');
+      debugPrint('Kikiyomu: catalogue unreadable, starting empty: $e');
     }
   }
 
@@ -306,7 +306,7 @@ class WebStore extends ChangeNotifier {
       image.dispose();
       return png?.buffer.asUint8List();
     } catch (e) {
-      debugPrint('BookHeaven: no cover for $name: $e');
+      debugPrint('Kikiyomu: no cover for $name: $e');
       return null;
     } finally {
       await doc?.dispose();

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
@@ -8,6 +10,7 @@ import '../import/importer.dart';
 import '../reader/reader_screen.dart';
 import 'add_story_sheet.dart';
 import 'book_page.dart';
+import 'tutorial.dart';
 import 'widgets.dart';
 
 class LibraryScreen extends StatefulWidget {
@@ -23,8 +26,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
   String? _lang;
   String _query = '';
   bool _searching = false;
-  bool _grid = true;
-  String _sort = 'recent';
+  // Remembered between launches.
+  late bool _grid = app.settings.get<bool>('libraryGrid');
+  late String _sort = app.settings.get<String>('librarySort');
   bool _busy = false;
 
   // The book query runs only when the library changes or a filter does, not
@@ -110,13 +114,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
           ListTile(
             leading: const Icon(Icons.file_open_outlined),
             title: const Text('Import books or audiobooks'),
-            subtitle: const Text('EPUB, MOBI, AZW3, FB2, CBZ, PDF, TXT, Markdown, HTML, M4B, MP3'),
+            subtitle: Text(Platform.isLinux ? 'EPUB, PDF, TXT, Markdown, HTML, M4B, MP3' : 'EPUB, MOBI, AZW3, FB2, CBZ, PDF, TXT, Markdown, HTML, M4B, MP3'),
             onTap: () {
               Navigator.pop(ctx);
               _importFiles();
             },
           ),
-          ListTile(
+          // iOS cannot keep a folder outside the app open, and MP3 folders stay where they are.
+          if (Platform.isAndroid && !kPlayBuild) ListTile(
             leading: const Icon(Icons.library_music_outlined),
             title: const Text('Import a folder of MP3s as one audiobook'),
             onTap: () {
@@ -151,7 +156,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         return;
       }
       await app.player.openAudiobook(ab);
-      if (mounted) Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlayerScreen(audiobook: ab)));
+      if (mounted) openPlayer(context);
     } else if (mounted) {
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => ReaderScreen(book: b)));
     }
@@ -187,7 +192,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
               IconButton(
                 tooltip: _grid ? 'List view' : 'Grid view',
                 icon: Icon(_grid ? Icons.view_list : Icons.grid_view),
-                onPressed: () => setState(() => _grid = !_grid),
+                onPressed: () {
+                  setState(() => _grid = !_grid);
+                  app.settings.set('libraryGrid', _grid);
+                },
               ),
               PopupMenuButton<String>(
                 tooltip: 'More',
@@ -196,6 +204,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     _scan();
                   } else {
                     setState(() => _sort = v);
+                    app.settings.set('librarySort', v);
                   }
                 },
                 itemBuilder: (_) => [
@@ -210,9 +219,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ],
             bottom: _busy ? const PreferredSize(preferredSize: Size.fromHeight(2), child: LinearProgressIndicator(minHeight: 2)) : null,
           ),
-          floatingActionButton: MediaQuery.sizeOf(context).width >= 600
-              ? FloatingActionButton.extended(onPressed: _addMenu, icon: const Icon(Icons.add), label: const Text('Add books'))
-              : FloatingActionButton(tooltip: 'Add books', onPressed: _addMenu, child: const Icon(Icons.add)),
+          // Labelled on phones too: a bare + does not tell a new user what it adds.
+          floatingActionButton: FloatingActionButton.extended(onPressed: _addMenu, icon: const Icon(Icons.add), label: const Text('Add books')),
           body: LayoutBuilder(builder: (context, box) {
             // Grid geometry from the real content width: phones ~140dp
             // tiles, tablets ~180dp, with fixed tile heights so the grid never
@@ -275,11 +283,20 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 child: EmptyState(
                   icon: Icons.auto_stories_outlined,
                   title: _query.isNotEmpty || _filter != 'all' ? 'Nothing matches' : 'Your library is empty',
-                  message: _query.isNotEmpty || _filter != 'all'
-                      ? 'Try another filter or search.'
-                      : 'Import ebooks and audiobooks, share a story link to BookHeaven, or put files in the books folder and scan.',
+                  message: _query.isNotEmpty
+                      ? 'Try another word, or close the search to see all your books.'
+                      : switch (_filter) {
+                          'reading' => 'Books you have started appear here. Open a book and tap Read.',
+                          'finished' => 'Books you finish appear here. You can also mark one as finished from the ⋮ menu on its page.',
+                          'audio' => 'Add an M4B or MP3 file, or open one of your books and tap Generate audiobook.',
+                          'web' => 'Stories saved from a link appear here. Tap Add books, then Add a story from a link.',
+                          _ => 'Add an ebook or audiobook from your phone, or a story from a web link.',
+                        },
                   action: _query.isEmpty && _filter == 'all'
-                      ? FilledButton.icon(onPressed: _addMenu, icon: const Icon(Icons.add), label: const Text('Add books'))
+                      ? Column(mainAxisSize: MainAxisSize.min, children: [
+                          FilledButton.icon(onPressed: _addMenu, icon: const Icon(Icons.add), label: const Text('Add books')),
+                          TextButton(onPressed: () => openTutorial(context), child: const Text('Show me how it works')),
+                        ])
                       : null,
                 ),
               )

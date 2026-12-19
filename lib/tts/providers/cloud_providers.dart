@@ -190,7 +190,7 @@ class AzureTtsProvider extends HttpTtsProvider {
           'Ocp-Apim-Subscription-Key': await requireKey(),
           'Content-Type': 'application/ssml+xml',
           'X-Microsoft-OutputFormat': 'raw-24khz-16bit-mono-pcm',
-          'User-Agent': 'BookHeaven',
+          'User-Agent': 'Kikiyomu',
         },
         responseType: ResponseType.bytes,
       ),

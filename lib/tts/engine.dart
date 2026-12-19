@@ -106,12 +106,12 @@ class ProviderError implements Exception {
 /// where the book text goes.
 enum ProviderPlace { bookheaven, selfHosted, cloud, device }
 
-/// A text-to-speech provider. Every provider (BookHeaven, the phone's own
+/// A text-to-speech provider. Every provider (Kikiyomu, the phone's own
 /// engines, cloud accounts, self-hosted servers) implements this, and the
 /// scheduler gives them all the same chunking, retries, cache and encoding.
 abstract class TtsEngine {
   /// Stable id, saved in voice profiles and in the chunk cache key:
-  /// 'kokoro-remote' (BookHeaven), 'pocket-local', 'kokoro-local', 'os-tts',
+  /// 'kokoro-remote' (Kikiyomu), 'pocket-local', 'kokoro-local', 'os-tts',
   /// or '<kind>#<n>' for a provider the user added.
   String get id;
   String get label;

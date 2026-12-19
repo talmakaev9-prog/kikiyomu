@@ -1,6 +1,7 @@
 import '../app_state.dart';
 import '../core/models.dart';
 import 'kokoro_catalog.dart';
+import 'model_manager.dart';
 
 /// Saved voice profiles: engine + voice + speed + pause lengths.
 class VoiceProfiles {
@@ -58,7 +59,7 @@ class VoiceProfiles {
     app.settings.set('voiceForLang', {'en': en, 'ja': ja, 'zh': zh});
   }
 
-  /// BookHeaven (Kokoro) voices for the book languages added later (Spanish,
+  /// Kikiyomu (Kokoro) voices for the book languages added later (Spanish,
   /// French, Italian, Portuguese, Hindi), so those books work out of the box.
   void ensureLanguageDefaults() {
     final m = Map<String, dynamic>.from(app.settings.get<Map>('voiceForLang'));
@@ -75,17 +76,17 @@ class VoiceProfiles {
     if (changed) app.settings.set('voiceForLang', m);
   }
 
-  /// Adds the ready-made BookHeaven voice profiles once (new and existing
+  /// Adds the ready-made Kikiyomu voice profiles once (new and existing
   /// users), skipping any voice that already has a profile.
   void ensureStarterProfiles() {
-    if (app.db.kvGet('starter_profiles_v1') != null) return;
+    if (app.db.kvGet('starter_profiles_v2') != null) return;
     final have = {for (final p in list()) '${p.engine}|${p.voice}'};
     for (final (voice, lang) in kStarterProfiles) {
       if (have.contains('kokoro-remote|$voice')) continue;
       final pr = kokoroPreset(voice);
       save(name: 'Kokoro · ${pr?.name ?? voice}', engine: 'kokoro-remote', voice: voice, lang: lang);
     }
-    app.db.kvSet('starter_profiles_v1', '1');
+    app.db.kvSet('starter_profiles_v2', '1');
   }
 
   /// Ensures a Pocket TTS profile exists once the model is installed.
@@ -101,6 +102,19 @@ class VoiceProfiles {
       final m = Map<String, dynamic>.from(app.settings.get<Map>('voiceForLang'));
       m['en'] = id;
       app.settings.set('voiceForLang', m);
+    }
+  }
+
+  /// Profile for a freshly installed Piper voice; it becomes the language's
+  /// default when that language has none yet.
+  void ensurePiperProfile(ModelSpec m) {
+    final lang = m.lang;
+    if (lang == null || app.db.first("SELECT id FROM voice_profiles WHERE engine='piper-local' AND voice=?", [m.id]) != null) return;
+    final id = save(name: m.name, engine: 'piper-local', voice: m.id, lang: lang);
+    final map = Map<String, dynamic>.from(app.settings.get<Map>('voiceForLang'));
+    if (byId((map[lang] as num?)?.toInt()) == null) {
+      map[lang] = id;
+      app.settings.set('voiceForLang', map);
     }
   }
 

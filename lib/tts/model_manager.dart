@@ -22,6 +22,7 @@ class ModelSpec {
     required this.sizeMb,
     required this.license,
     required this.attribution,
+    this.lang,
   });
   final String id;
   final String name;
@@ -30,7 +31,38 @@ class ModelSpec {
   final int sizeMb;
   final String license;
   final String attribution;
+
+  /// Piper voices: the language they read.
+  final String? lang;
 }
+
+/// (language, sherpa-onnx package name, language in English, voice, MB). One or two
+/// voices per language Kokoro does not cover (plus the common big ones).
+const _piperVoices = <(String, String, String, String, int)>[
+  ('de', 'de_DE-thorsten-medium', 'German', 'Thorsten', 67),
+  ('de', 'de_DE-kerstin-low', 'German', 'Kerstin', 67),
+  ('ru', 'ru_RU-dmitri-medium', 'Russian', 'Dmitri', 67),
+  ('ru', 'ru_RU-irina-medium', 'Russian', 'Irina', 67),
+  ('nl', 'nl_NL-pim-medium', 'Dutch', 'Pim', 67),
+  ('nl', 'nl_NL-ronnie-medium', 'Dutch', 'Ronnie', 67),
+  ('pl', 'pl_PL-gosia-medium', 'Polish', 'Gosia', 67),
+  ('pl', 'pl_PL-darkman-medium', 'Polish', 'Darkman', 67),
+  ('tr', 'tr_TR-dfki-medium', 'Turkish', 'Dfki', 67),
+  ('tr', 'tr_TR-fettah-medium', 'Turkish', 'Fettah', 67),
+  ('sv', 'sv_SE-nst-medium', 'Swedish', 'NST', 67),
+  ('cs', 'cs_CZ-jirka-medium', 'Czech', 'Jirka', 67),
+  ('uk', 'uk_UA-ukrainian_tts-medium', 'Ukrainian', 'Ukrainian TTS', 80),
+  ('da', 'da_DK-talesyntese-medium', 'Danish', 'Talesyntese', 67),
+  ('fi', 'fi_FI-harri-medium', 'Finnish', 'Harri', 67),
+  ('el', 'el_GR-rapunzelina-low', 'Greek', 'Rapunzelina', 67),
+  ('hu', 'hu_HU-anna-medium', 'Hungarian', 'Anna', 67),
+  ('ro', 'ro_RO-mihai-medium', 'Romanian', 'Mihai', 67),
+  ('no', 'no_NO-talesyntese-medium', 'Norwegian', 'Talesyntese', 67),
+  ('ca', 'ca_ES-upc_ona-medium', 'Catalan', 'Ona', 67),
+  ('ar', 'ar_JO-kareem-medium', 'Arabic', 'Kareem', 67),
+  ('vi', 'vi_VN-25hours_single-low', 'Vietnamese', '25hours', 67),
+  ('id', 'id_ID-news_tts-medium', 'Indonesian', 'News TTS', 67),
+];
 
 /// On-device models are downloaded into <Library>/models/ only when the user
 /// asks. They come from the sherpa-onnx model releases on GitHub.
@@ -60,6 +92,22 @@ class ModelManager {
   );
 
   static const all = [pocket, kokoro];
+
+  /// Piper voices (rhasspy/piper) as packaged by sherpa-onnx; each is its own download.
+  static final piper = [
+    for (final (lang, id, language, voice, mb) in _piperVoices)
+      ModelSpec(
+        id: 'piper-$id',
+        name: 'Piper · $language · $voice',
+        kind: LocalModelKind.piper,
+        url: 'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-$id.tar.bz2',
+        sizeMb: mb,
+        license: 'MIT (Piper), voice licence varies',
+        attribution: 'Piper (rhasspy/piper, MIT) voice "$voice" ($id); the voice has its own licence, see its model card '
+            'at huggingface.co/rhasspy/piper-voices. Converted for sherpa-onnx by the k2-fsa project (Apache-2.0).',
+        lang: lang,
+      ),
+  ];
 
   final ValueNotifier<Map<String, double>> progress = ValueNotifier({});
   final Map<String, CancelToken> _cancel = {};
@@ -93,6 +141,7 @@ class ModelManager {
       if (files(m) == null) return 'Downloaded, but the model files were not recognised.';
       await app.tts.resetLocalEngines();
       if (m.kind == LocalModelKind.pocket) await app.voices.ensurePocketProfile();
+      if (m.kind == LocalModelKind.piper) app.voices.ensurePiperProfile(m);
       return null;
     } on DioException catch (e) {
       if (CancelToken.isCancel(e)) return 'Cancelled';

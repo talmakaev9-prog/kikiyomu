@@ -11,7 +11,7 @@ import 'engine_badge.dart';
 import 'voice_picker.dart';
 import 'widgets.dart';
 
-/// Settings → TTS providers: BookHeaven (default, nothing to set up), the
+/// Settings → TTS providers: Kikiyomu (default, nothing to set up), the
 /// phone's own engines, and the user's own accounts and servers.
 class ProvidersPage extends StatefulWidget {
   const ProvidersPage({super.key});
@@ -93,7 +93,7 @@ class _ProvidersPageState extends State<ProvidersPage> {
             const SectionHeader('Default'),
             ListTile(
               leading: Icon(engineIcon('kokoro-remote'), color: t.colorScheme.primary),
-              title: const Text('BookHeaven'),
+              title: const Text('Kikiyomu'),
               subtitle: Text(_resultText('kokoro-remote') ??
                   'Kokoro voices on ${ttsServerHost()}. Ready to use: no account or key needed. '
                       'Also builds whole books on the server.'),
@@ -118,6 +118,15 @@ class _ProvidersPageState extends State<ProvidersPage> {
                     (app.models.installed(spec) ? 'Installed' : 'Not installed: download it in TTS and voices → On-device models')),
                 trailing: app.models.installed(spec) ? _status(id) : null,
               ),
+            ListTile(
+              leading: Icon(engineIcon('piper-local')),
+              title: Text(app.providers.nameOf('piper-local')),
+              subtitle: Text(_resultText('piper-local') ??
+                  (ModelManager.piper.any(app.models.installed)
+                      ? 'Installed: ${ModelManager.piper.where(app.models.installed).map((m) => langName(m.lang!)).toSet().join(', ')}'
+                      : 'Offline voices for German, Russian, Dutch, Polish, Turkish and more: download them in TTS and voices → On-device models')),
+              trailing: ModelManager.piper.any(app.models.installed) ? _status('piper-local') : null,
+            ),
             SectionHeader('Your providers (${configs.length})'),
             if (configs.isEmpty)
               const Padding(
@@ -143,7 +152,7 @@ class _ProvidersPageState extends State<ProvidersPage> {
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
               child: Text(
                 'API keys are kept in the phone\'s secure storage (Android Keystore / iOS Keychain). '
-                'They are never written to settings or backups, and never sent to BookHeaven.',
+                'They are never written to settings or backups, and never sent to Kikiyomu.',
                 style: t.textTheme.bodySmall,
               ),
             ),

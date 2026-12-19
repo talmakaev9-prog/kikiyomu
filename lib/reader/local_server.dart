@@ -16,7 +16,8 @@ class LocalServer {
 
   final HttpServer _server;
   final AppServices app;
-  final Map<String, String> _files = {};
+  final Map<String, String> _files = {}; // token -> path
+  final Map<String, String> _tokens = {}; // path -> token
   final _rand = Random.secure();
   final Map<String, Uint8List> _assetCache = {};
 
@@ -33,7 +34,9 @@ class LocalServer {
   /// Registers a file and returns a URL for it. The token keeps other apps on
   /// the device from guessing paths.
   String fileUrl(String absPath) {
-    final token = List.generate(16, (_) => _rand.nextInt(36).toRadixString(36)).join();
+    // One token per file: reopening a book reuses it, so the map stays the
+    // size of the files opened instead of growing on every open.
+    final token = _tokens[absPath] ??= List.generate(16, (_) => _rand.nextInt(36).toRadixString(36)).join();
     _files[token] = absPath;
     return '$origin/file/$token/${Uri.encodeComponent(p.basename(absPath))}';
   }
@@ -114,7 +117,8 @@ class LocalServer {
     Uint8List? bytes = _assetCache[key];
     if (bytes == null) {
       try {
-        final data = await rootBundle.load(key);
+        // The desktop app depends on this package, so its assets sit under packages/bookheaven/.
+        final data = await rootBundle.load(key).catchError((_) => rootBundle.load('packages/bookheaven/$key'));
         bytes = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
         _assetCache[key] = bytes;
       } catch (_) {

@@ -26,7 +26,8 @@ class DebugLog {
   static final List<String> _lines = [];
   static final ValueNotifier<int> changes = ValueNotifier(0);
   static final ValueNotifier<int> errorCount = ValueNotifier(0);
-  static IOSink? _sink;
+  // Written synchronously, so the last lines before a freeze or a killed process are on disk.
+  static RandomAccessFile? _sink;
   static String? _path;
   static String _previous = '';
   static bool _started = false;
@@ -80,10 +81,8 @@ class DebugLog {
         _previous = await prev.readAsString();
         if (_previous.length > 200000) _previous = _previous.substring(_previous.length - 200000);
       }
-      _sink = File(_path!).openWrite(mode: FileMode.append);
-      for (final l in _lines) {
-        _sink!.writeln(l);
-      }
+      _sink = File(_path!).openSync(mode: FileMode.append);
+      _sink!.writeStringSync(_lines.map((l) => '$l\n').join());
     } catch (e) {
       _add('debug', 'Could not open log file: $e');
     }
@@ -114,7 +113,7 @@ class DebugLog {
     _lines.add(line);
     if (_lines.length > _maxLines) _lines.removeRange(0, _lines.length - _maxLines);
     try {
-      _sink?.writeln(line);
+      _sink?.writeStringSync('$line\n');
     } catch (_) {}
     // Notify after the current frame, so logging during a build is safe.
     scheduleMicrotask(() => changes.value++);
@@ -128,9 +127,9 @@ class DebugLog {
     try {
       final f = File(_path!);
       if (f.existsSync() && f.lengthSync() > _maxFileBytes) {
-        _sink?.close();
+        _sink?.closeSync();
         f.writeAsStringSync('${_lines.join('\n')}\n');
-        _sink = f.openWrite(mode: FileMode.append);
+        _sink = f.openSync(mode: FileMode.append);
       }
     } catch (_) {}
   }
@@ -138,7 +137,7 @@ class DebugLog {
   /// Flush to disk now (e.g. when the app goes to the background).
   static Future<void> flush() async {
     try {
-      await _sink?.flush();
+      _sink?.flushSync();
     } catch (_) {}
   }
 
@@ -151,7 +150,7 @@ class DebugLog {
   /// Everything, ready to paste into a bug report.
   static String exportText({bool includePrevious = true}) {
     final b = StringBuffer()
-      ..writeln('BookHeaven debug log')
+      ..writeln('Kikiyomu debug log')
       ..writeln('Exported ${DateTime.now().toIso8601String()}')
       ..writeln('${Platform.operatingSystem} ${Platform.operatingSystemVersion}')
       ..writeln('Errors this session: ${errorCount.value}')

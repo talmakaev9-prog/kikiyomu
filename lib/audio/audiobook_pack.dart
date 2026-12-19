@@ -1,8 +1,8 @@
 // Audiobook export and import: a plain ZIP that anyone can unzip and play,
-// and that another BookHeaven imports with read-along intact.
+// and that another Kikiyomu imports with read-along intact.
 //
 // Layout (a subset of the .bhpack format, see the project's bundle-format doc):
-//   README.txt              what is inside, for people without BookHeaven
+//   README.txt              what is inside, for people without Kikiyomu
 //   audio/<Title>.m4b       the whole audiobook, chapters inside
 //   audio/timing.json       read-along timings (generated audiobooks)
 //   book/<Title>.<ext>      the book it reads (or the audiobook itself, for
@@ -92,7 +92,7 @@ class AudiobookPack {
               'Smart AudioBook Player, foobar2000 and most audiobook apps. If your computer does not open '
               '.m4b, rename it to .m4a.\n' : ''}'
           '${bookPath != null && bookPath != trackPath ? 'The book it reads: $bookPath\n' : ''}'
-          '\nMade with BookHeaven. To get it back into BookHeaven with read-along, import this ZIP as it is.\n';
+          '\nMade with Kikiyomu. To get it back into Kikiyomu with read-along, import this ZIP as it is.\n';
       final rb = utf8.encode(readme);
       enc.addArchiveFile(ArchiveFile('README.txt', rb.length, rb));
 
@@ -100,7 +100,7 @@ class AudiobookPack {
         'format': _kFormat,
         'schemaVersion': _kSchema,
         'exportedAt': DateTime.now().toUtc().toIso8601String(),
-        'app': {'name': 'BookHeaven', 'version': '0.1.0', 'platform': Platform.operatingSystem},
+        'app': {'name': 'Kikiyomu', 'version': '0.1.0', 'platform': Platform.operatingSystem},
         'book': {
           'title': b.title,
           'author': b.author,
@@ -172,11 +172,11 @@ class AudiobookPack {
         }
       }
       final mf = zip.findFile('manifest.json');
-      if (mf == null || mf.size > 32 * 1024 * 1024) return ImportResult(error: 'Not a BookHeaven audiobook (no manifest).');
+      if (mf == null || mf.size > 32 * 1024 * 1024) return ImportResult(error: 'Not a Kikiyomu audiobook (no manifest).');
       final m = jsonDecode(utf8.decode(mf.content as List<int>)) as Map<String, dynamic>;
       final schema = (m['schemaVersion'] as num?)?.toInt() ?? 0;
-      if (m['format'] != _kFormat || schema < 1) return ImportResult(error: 'Not a BookHeaven audiobook.');
-      if (schema > _kSchema) return ImportResult(error: 'This audiobook was exported by a newer BookHeaven. Update the app first.');
+      if (m['format'] != _kFormat || schema < 1) return ImportResult(error: 'Not a Kikiyomu audiobook.');
+      if (schema > _kSchema) return ImportResult(error: 'This audiobook was exported by a newer Kikiyomu. Update the app first.');
 
       // Extract only the listed files we use, and check each one.
       final staged = <String, String>{}; // role -> staged path

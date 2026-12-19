@@ -54,17 +54,17 @@ class ServerHealth {
   /// Why "Build on: Server" is not available, or null when it is.
   String? get unavailableReason {
     if (error != null) return error;
-    if (!isBookHeaven) return 'This server is a plain Kokoro server, not BookHeaven Server.';
+    if (!isBookHeaven) return 'This server is a plain Kokoro server, not Kikiyomu Server.';
     if (!kokoroUp) return 'The server is up but Kokoro is not answering.';
     if (storageFull) return 'Server storage is full; finished books are freed after 48 hours.';
     return null;
   }
 }
 
-/// Default Kokoro voice per language when the phone has no BookHeaven profile.
+/// Default Kokoro voice per language when the phone has no Kikiyomu profile.
 const kServerDefaultVoices = kKokoroDefaultVoice;
 
-/// Whole-book builds on BookHeaven Server (tts.sutekihost.com/api/v1).
+/// Whole-book builds on Kikiyomu Server (tts.sutekihost.com/api/v1).
 ///
 /// The phone uploads the chunked book once and gets back a session id, which
 /// is saved on the book's queue row (tts_jobs.server_session); the server
@@ -124,7 +124,7 @@ class ServerBuilds {
           options: Options(headers: await _headers(), receiveTimeout: const Duration(seconds: 15)));
       sw.stop();
       if (r.statusCode == 401 || r.statusCode == 403) {
-        await ServerAuth.rejected(); // a self-made token re-registers on the next check
+        await ServerAuth.refused(r.statusCode, r.data); // re-registers on the next check if the server itself refused
         return const ServerHealth(ok: false, error: 'The server rejected the token. Tap Check again, or enter a token in Settings → TTS and voices.');
       }
       if (r.statusCode == 404) return const ServerHealth(ok: true, isBookHeaven: false);
@@ -275,7 +275,7 @@ class ServerBuilds {
         final msg = d is Map ? d['error'] : null;
         throw StateError(switch (r.statusCode) {
           401 || 403 => 'The server rejected the token. Check Settings → TTS and voices.',
-          404 => 'This server does not offer server builds (no BookHeaven Server at ${ttsHost()}).',
+          404 => 'This server does not offer server builds (no Kikiyomu Server at ${ttsHost()}).',
           507 => msg?.toString() ?? 'Server storage is full.',
           429 => msg?.toString() ?? 'Server limit reached. Try again later.',
           _ => 'Upload failed (HTTP ${r.statusCode})${msg == null ? '' : ': $msg'}',
@@ -558,7 +558,7 @@ class ServerBuilds {
     if (r.statusCode == 401 || r.statusCode == 403) {
       // A self-registered token is dropped here; the new one cannot see this
       // build (it belongs to the old token), so say so.
-      await ServerAuth.rejected();
+      await ServerAuth.refused(r.statusCode, r.data);
       _note(j.id, 'The server no longer accepts this phone\'s token. If it was reset, build the book again.');
       return;
     }

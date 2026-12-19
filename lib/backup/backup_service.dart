@@ -57,7 +57,7 @@ class BackupService {
 
   Future<String> export(BackupOptions o, {void Function(String)? onStatus}) async {
     final stamp = DateTime.now().toIso8601String().replaceAll(RegExp(r'[:T]'), '-').split('.').first;
-    final zipPath = p.join(app.paths.backups, 'BookHeaven-$stamp.zip.tmp');
+    final zipPath = p.join(app.paths.backups, 'Kikiyomu-$stamp.zip.tmp');
     final dbSnap = p.join(app.paths.cache, 'backup-library.db');
     onStatus?.call('Snapshotting database…');
     await app.db.snapshotTo(dbSnap);
@@ -99,7 +99,7 @@ class BackupService {
     await addDir(app.paths.recipes, 'recipes');
 
     final manifest = {
-      'app': 'BookHeaven',
+      'app': 'Kikiyomu',
       'appVersion': '0.1.0',
       'schemaVersion': kSchemaVersion,
       'created': DateTime.now().toIso8601String(),
@@ -116,7 +116,7 @@ class BackupService {
     await enc.close();
     await File(dbSnap).delete();
 
-    final out = p.join(app.paths.backups, 'BookHeaven-$stamp.bhbackup');
+    final out = p.join(app.paths.backups, 'Kikiyomu-$stamp.bhbackup');
     if (o.password != null && o.password!.isNotEmpty) {
       onStatus?.call('Encrypting…');
       await _encrypt(zipPath, out, o.password!);
@@ -214,20 +214,26 @@ class BackupService {
       if (password == null) throw StateError('This backup is encrypted. Enter its password.');
       zip = await _decrypt(path, password);
     }
-    final a = ZipDecoder().decodeStream(InputFileStream(zip));
-    final mf = a.findFile('manifest.json');
-    if (mf == null) throw StateError('Not a BookHeaven backup (no manifest).');
-    final m = jsonDecode(utf8.decode(mf.content as List<int>)) as Map<String, dynamic>;
-    m['_zip'] = zip;
-    return m;
+    // Closed here: Windows cannot delete the decrypted copy while it is open.
+    final input = InputFileStream(zip);
+    try {
+      final mf = ZipDecoder().decodeStream(input).findFile('manifest.json');
+      if (mf == null) throw StateError('Not a Kikiyomu backup (no manifest).');
+      final m = jsonDecode(utf8.decode(mf.content as List<int>)) as Map<String, dynamic>;
+      m['_zip'] = zip;
+      return m;
+    } finally {
+      await input.close();
+    }
   }
 
   Future<RestoreReport> restore(String path, {String? password, required bool replace, void Function(String)? onStatus}) async {
     final manifest = await readManifest(path, password: password);
     final zip = manifest['_zip'] as String;
     final schema = (manifest['schemaVersion'] as num?)?.toInt() ?? 1;
-    if (schema > kSchemaVersion) throw StateError('This backup is from a newer BookHeaven. Update the app first.');
-    final a = ZipDecoder().decodeStream(InputFileStream(zip));
+    if (schema > kSchemaVersion) throw StateError('This backup is from a newer Kikiyomu. Update the app first.');
+    final input = InputFileStream(zip);
+    final a = ZipDecoder().decodeStream(input);
     final dbEntry = a.findFile('library.db');
     if (dbEntry == null) throw StateError('Backup has no database.');
     final dbBytes = dbEntry.content as List<int>;
@@ -277,6 +283,7 @@ class BackupService {
           '${report.booksMissing > 0 ? ', ${report.booksMissing} not found (files missing)' : ''}.';
     }
     await a.clear();
+    await input.close();
     try {
       await File(tmpDb).delete();
       if (zip != path) await File(zip).delete();

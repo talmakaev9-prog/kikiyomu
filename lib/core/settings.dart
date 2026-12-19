@@ -21,6 +21,9 @@ class LibraryPointer {
   static Future<String?> read() async {
     final f = await _file();
     if (!await f.exists()) return null;
+    // iOS: the library is always Documents/Kikiyomu, and the app's container
+    // path can change when the app is updated, so a stored path would go stale.
+    if (Platform.isIOS) return p.join((await getApplicationDocumentsDirectory()).path, 'Kikiyomu');
     try {
       final m = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
       return m['libraryPath'] as String?;
@@ -49,6 +52,12 @@ class AppSettings extends ChangeNotifier {
     'remoteParallel': 1,
     'localWorkers': 1,
     'localThreads': 4,
+    // Desktop only (Windows, Linux); the phone keeps localWorkers/localThreads and one book at a time.
+    'localDevice': 'cpu', // cpu | gpu (CUDA)
+    'localCores': 0, // cores Kokoro may use; 0 = not set yet
+    'desktopWorkers': 1,
+    'desktopThreads': 4,
+    'booksAtOnce': 1, // audiobooks generated at the same time
     'engineEn': 'pocket-local', // or 'kokoro-remote'
     'engineJa': 'kokoro-remote',
     'engineZh': 'kokoro-remote',
@@ -82,6 +91,7 @@ class AppSettings extends ChangeNotifier {
     'skipForwardSec': 30,
     'skipBackSec': 15,
     'playbackSpeed': 1.0,
+    'bookSpeed': <String, dynamic>{}, // book id -> speed; books without one use playbackSpeed
     'ao3Adult': false,
     'syosetuAdult': false,
     'includeAuthorNotes': false,
@@ -100,6 +110,9 @@ class AppSettings extends ChangeNotifier {
     'readerEngine': 'native', // native (Flutter text) | web (foliate-js WebView)
     'readerDisplayMode': 'hybrid', // hybrid | texture | snapshot (see ReaderScreen)
     'debugButton': true, // floating bug button that opens the debug log
+    'tutorialSeen': false,
+    'libraryGrid': true,
+    'librarySort': 'recent', // recent | title | author | added
   };
 
   static Future<AppSettings> load(String libraryRoot) async {

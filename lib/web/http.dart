@@ -8,7 +8,7 @@ import 'package:path/path.dart' as p;
 
 import 'story_source.dart';
 
-const kUserAgent = 'Mozilla/5.0 (Linux; Android 14) BookHeaven/0.1 (personal offline reader; one story at a time)';
+const kUserAgent = 'Mozilla/5.0 (Linux; Android 14) Kikiyomu/0.1 (personal offline reader; one story at a time)';
 
 /// HTTP client that is a good guest: a clear User-Agent, a minimum delay
 /// between requests per host, Retry-After honoured on 429/503 with growing

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
@@ -43,7 +45,8 @@ class QueueScreen extends StatelessWidget {
             return const EmptyState(
               icon: Icons.queue_music_outlined,
               title: 'Nothing in the queue',
-              message: 'Audiobook generation, story downloads and update checks show up here.',
+              message: 'To make an audiobook, open a book from the Library and tap Generate audiobook. '
+                  'Its progress shows up here, along with story downloads.',
             );
           }
           return Readable(child: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
@@ -175,7 +178,7 @@ class _TtsCard extends StatelessWidget {
               TextButton.icon(
                 onPressed: () async {
                   await app.player.openParts(book);
-                  if (context.mounted) Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PlayerScreen()));
+                  if (context.mounted) openPlayer(context);
                 },
                 icon: const Icon(Icons.headphones),
                 label: const Text('Play finished chapters'),
@@ -186,7 +189,7 @@ class _TtsCard extends StatelessWidget {
                   final ab = app.audio.audiobookForBook(book.id);
                   if (ab == null) return;
                   await app.player.openAudiobook(ab);
-                  if (context.mounted) Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlayerScreen(audiobook: ab)));
+                  if (context.mounted) openPlayer(context);
                 },
                 icon: const Icon(Icons.play_arrow),
                 label: const Text('Listen'),
@@ -319,7 +322,7 @@ class _DownloadCard extends StatelessWidget {
               TextButton.icon(onPressed: () => app.downloader.cancel(job.id), icon: const Icon(Icons.stop), label: const Text('Cancel')),
             if (job.status == 'failed' || job.status == 'cancelled')
               TextButton.icon(onPressed: () => app.downloader.retry(job.id), icon: const Icon(Icons.refresh), label: const Text('Retry')),
-            if (job.status == 'needs_browser')
+            if (job.status == 'needs_browser' && !Platform.isLinux)
               TextButton.icon(
                 onPressed: () async {
                   final u = Uri.tryParse(job.message ?? job.url) ?? Uri.parse(job.url);

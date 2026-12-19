@@ -115,11 +115,11 @@ Future<DecodedAudio> decodeAudio(Uint8List bytes, {int? rawRate, int rawChannels
   if (bytes.isEmpty) throw ProviderError(ProviderErrorKind.transient, 'The provider returned no audio');
   if (isWav(bytes)) return parseWav(bytes);
   if (rawRate != null && !_looksCompressed(bytes)) return DecodedAudio(int16FromBytes(bytes, channels: rawChannels), rawRate);
-  // Compressed: Android's MediaCodec. Not available on other platforms yet,
-  // where providers are set to PCM/WAV output.
-  if (!Platform.isAndroid) {
+  // Compressed: Android's MediaCodec, iOS's AVAudioFile, or ffmpeg in the desktop app (NativeBridge).
+  // Not available elsewhere, where providers are set to PCM/WAV output.
+  if (!Platform.isAndroid && !Platform.isIOS && !Platform.isWindows && !Platform.isLinux) {
     throw ProviderError(ProviderErrorKind.badRequest,
-        'This provider sent compressed audio (${contentType ?? 'unknown type'}), which only Android can decode. Choose WAV or PCM output.');
+        'This provider sent compressed audio (${contentType ?? 'unknown type'}), which this platform cannot decode. Choose WAV or PCM output.');
   }
   final dir = await Directory(p.join(Directory.systemTemp.path, 'bh_decode')).create(recursive: true);
   final stamp = DateTime.now().microsecondsSinceEpoch;

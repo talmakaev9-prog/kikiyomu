@@ -1,0 +1,11 @@
+<!-- Merged over main/ only for Google Play builds (dart-define PLAY=true, see build.gradle.kts).
+     Play does not allow these for an e-reader; the library then lives in the app's own storage. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:node="remove" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" tools:node="remove" />
+    <!-- Offer "keep app data" when uninstalling: the library is app data here. -->
+    <application android:hasFragileUserData="true" />
+</manifest>

@@ -63,8 +63,6 @@ Future<void> atomicWriteBytes(String path, List<int> bytes) async {
   final tmp = File('$path.tmp${DateTime.now().microsecondsSinceEpoch}');
   await tmp.parent.create(recursive: true);
   await tmp.writeAsBytes(bytes, flush: true);
-  final dest = File(path);
-  if (await dest.exists()) await dest.delete();
   await tmp.rename(path);
 }
 
@@ -72,7 +70,5 @@ Future<void> atomicWriteString(String path, String s) async {
   final tmp = File('$path.tmp${DateTime.now().microsecondsSinceEpoch}');
   await tmp.parent.create(recursive: true);
   await tmp.writeAsString(s, flush: true);
-  final dest = File(path);
-  if (await dest.exists()) await dest.delete();
   await tmp.rename(path);
 }

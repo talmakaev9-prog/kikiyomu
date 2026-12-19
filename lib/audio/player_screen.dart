@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -19,21 +21,77 @@ String fmtMs(int ms) {
   return h > 0 ? '$h:${two(m)}:${two(sec)}' : '${two(m)}:${two(sec)}';
 }
 
+/// Opens the full player over the current screen. It slides up from the mini
+/// player and can be dragged back down; the screen below stays visible while
+/// dragging, so the route is not opaque.
+void openPlayer(BuildContext context) {
+  Navigator.of(context).push(PageRouteBuilder<void>(
+    opaque: false,
+    pageBuilder: (_, __, ___) => const PlayerScreen(),
+    transitionsBuilder: (_, anim, __, child) => SlideTransition(
+      position: Tween(begin: const Offset(0, 1), end: Offset.zero).animate(CurvedAnimation(parent: anim, curve: kEase, reverseCurve: kEase.flipped)),
+      child: child,
+    ),
+    transitionDuration: motion(context, 280),
+    reverseTransitionDuration: motion(context, 240),
+  ));
+}
+
 class PlayerScreen extends StatefulWidget {
-  const PlayerScreen({super.key, this.audiobook});
-  final Audiobook? audiobook;
+  const PlayerScreen({super.key});
 
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
 }
 
-class _PlayerScreenState extends State<PlayerScreen> {
+class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderStateMixin {
   AppServices get app => AppServices.I;
   PlayerService get ps => app.player;
   ColorScheme? _scheme;
   String? _schemeFor;
   bool _readAlong = false;
   double? _drag;
+
+  // How far the whole screen is pulled down, in pixels (swipe down to close).
+  late final AnimationController _pull = AnimationController.unbounded(vsync: this);
+  // Ticks so the sleep chip's "N min" counts down.
+  final _tick = ValueNotifier(0);
+  late final Timer _ticker;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = Timer.periodic(const Duration(seconds: 10), (_) => _tick.value++);
+  }
+
+  @override
+  void dispose() {
+    _ticker.cancel();
+    _tick.dispose();
+    _pull.dispose();
+    super.dispose();
+  }
+
+  void _pullBy(DragUpdateDetails d) => _pull.value = math.max(0, _pull.value + d.delta.dy);
+
+  void _pullEnd(DragEndDetails d) {
+    final h = MediaQuery.sizeOf(context).height;
+    if (_pull.value > h * 0.22 || (d.primaryVelocity ?? 0) > 700) {
+      // The route's own exit slide carries on from where the finger left it.
+      Navigator.maybePop(context);
+    } else {
+      _pull.animateTo(0, duration: motion(context, 200), curve: kEase);
+    }
+  }
+
+  // Timing files can be megabytes: parsed off the UI thread, then shown.
+  int? _timingFor;
+  Future<void> _loadTiming(Audiobook ab) async {
+    if (_timingFor == ab.id) return;
+    _timingFor = ab.id;
+    await app.audio.loadTiming(ab);
+    if (mounted) setState(() {});
+  }
 
   Future<void> _loadScheme(String? cover) async {
     if (cover == null || cover == _schemeFor) return;
@@ -86,6 +144,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
           runSpacing: 8,
           alignment: WrapAlignment.center,
           children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+              child: Text('Saved for this book. New books start at the speed you pick last.',
+                  textAlign: TextAlign.center, style: Theme.of(ctx).textTheme.bodySmall),
+            ),
             for (final s in speeds)
               ChoiceChip(
                 label: Text('${s}×'),
@@ -210,9 +273,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
         final scheme = cover == null ? appTheme.colorScheme : (oled ? oledScheme(cover) : cover);
         final book = np.bookId == null ? null : app.library.bookById(np.bookId!);
         final canRead = book != null && !book.isAudio;
-        final hasTiming = np.audiobook.generated && app.audio.timing(np.audiobook).isNotEmpty;
+        final timing = app.audio.cachedTiming(np.audiobook);
+        if (timing == null && np.audiobook.generated) _loadTiming(np.audiobook);
+        final hasTiming = timing?.isNotEmpty ?? false;
         // Fades from the app's colours to the cover's once they are worked out.
-        return AnimatedTheme(
+        final screen = AnimatedTheme(
           duration: motion(context, 280),
           curve: kEase,
           data: cover == null ? appTheme : themeFrom(scheme, oled: oled),
@@ -221,6 +286,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
             appBar: AppBar(
               backgroundColor: Colors.transparent,
               leading: IconButton(icon: const Icon(Icons.keyboard_arrow_down), tooltip: 'Close', onPressed: () => Navigator.pop(context)),
+              centerTitle: true,
+              // Grab handle: says "drag me down".
+              title: Container(
+                width: 32,
+                height: 4,
+                decoration: BoxDecoration(color: scheme.onSurfaceVariant.withValues(alpha: 0.4), borderRadius: BorderRadius.circular(2)),
+              ),
               actions: [
                 if (hasTiming)
                   IconButton(
@@ -269,8 +341,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     _scrubber(np),
                     _transport(np),
                     const SizedBox(height: 8),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                    // Wrap, not Row: "End of chapter" plus large text overflowed narrow phones.
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 8,
+                      runSpacing: 4,
                       children: [
                         StreamBuilder<double>(
                           stream: ps.player.speedStream,
@@ -280,23 +355,33 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             onPressed: _speed,
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        ValueListenableBuilder<DateTime?>(
-                          valueListenable: ps.sleepAt,
-                          builder: (c, at, _) => ValueListenableBuilder<bool>(
+                        // The minutes left are re-read every few seconds; the
+                        // label used to stay at the starting value.
+                        ValueListenableBuilder<int>(
+                          valueListenable: _tick,
+                          builder: (c, _, __) => ValueListenableBuilder<bool>(
+                          valueListenable: ps.sleepOn,
+                          builder: (c, on, _) => ValueListenableBuilder<bool>(
                             valueListenable: ps.sleepEndOfChapter,
                             builder: (c, eoc, _) => ActionChip(
                               avatar: const Icon(Icons.bedtime_outlined, size: 18),
                               label: Text(eoc
                                   ? 'End of chapter'
-                                  : at == null
+                                  : !on
                                       ? 'Sleep'
-                                      : '${at.difference(DateTime.now()).inMinutes + 1} min'),
+                                      // Counts only while playing (pausing holds it).
+                                      : '${((ps.sleepRemaining?.inSeconds ?? 0) / 60).ceil()} min'),
                               onPressed: _sleep,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        ),
+                        if (np.chapters.length > 1)
+                          ActionChip(
+                            avatar: const Icon(Icons.format_list_numbered, size: 18),
+                            label: const Text('Chapters'),
+                            onPressed: () => _chapters(np),
+                          ),
                         ActionChip(
                           avatar: const Icon(Icons.bookmark_add_outlined, size: 18),
                           label: const Text('Mark'),
@@ -332,6 +417,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ),
           ),
         );
+        // Drags on the read-along list scroll it (the inner scrollable wins the
+        // gesture); anywhere else a downward drag pulls the player away.
+        return GestureDetector(
+          onVerticalDragUpdate: _pullBy,
+          onVerticalDragEnd: _pullEnd,
+          onVerticalDragCancel: () => _pull.animateTo(0, duration: motion(context, 200), curve: kEase),
+          child: AnimatedBuilder(
+            animation: _pull,
+            builder: (_, child) => Transform.translate(offset: Offset(0, _pull.value), child: child),
+            child: screen,
+          ),
+        );
       },
     );
   }
@@ -341,19 +438,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
       stream: ps.player.positionStream,
       builder: (c, snap) {
         // Scrub within the current chapter, which is easier on long books.
-        final idx = ps.chapterIndex.value;
         final abs = ps.absolutePositionMs;
-        int start = 0, length = np.audiobook.durationMs;
-        if (np.chapters.isNotEmpty && idx < np.chapters.length) {
-          if (np.multiFile) {
-            start = abs - ps.player.position.inMilliseconds;
-            length = ps.player.duration?.inMilliseconds ?? np.chapters[idx].durationMs;
-          } else {
-            start = np.chapters[idx].startMs;
-            length = np.chapters[idx].durationMs;
-          }
-        }
-        if (length <= 0) length = ps.player.duration?.inMilliseconds ?? 1;
+        var (start, length) = ps.chapterSpan;
+        if (length <= 0) length = 1;
         final within = (abs - start).clamp(0, length).toDouble();
         final v = _drag ?? within;
         return Column(children: [
@@ -453,22 +540,33 @@ class _ReadAlongState extends State<_ReadAlong> {
   final _scroll = ScrollController();
   final Map<int, GlobalKey> _keys = {};
   int _lastIdx = -1;
+  // The current chapter's entries, rebuilt only when the chapter changes (the
+  // position ticks several times a second; a long book has 100k+ entries).
+  int _sliceChapter = -1;
+  List<(int, TimingEntry)> _slice = const [];
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final app = AppServices.I;
-    final entries = app.audio.timing(widget.audiobook);
+    final entries = app.audio.cachedTiming(widget.audiobook) ?? const <TimingEntry>[];
     return StreamBuilder<Duration>(
       stream: app.player.player.positionStream,
       builder: (c, _) {
         final ms = app.player.absolutePositionMs;
-        final cur = app.audio.entryAt(widget.audiobook, ms);
-        final chapter = cur?.chapter ?? 0;
-        final inChapter = <(int, TimingEntry)>[];
-        for (var i = 0; i < entries.length; i++) {
-          if (entries[i].chapter == chapter) inChapter.add((i, entries[i]));
+        final curIdx = app.audio.indexAt(widget.audiobook, ms);
+        final chapter = curIdx < 0 ? 0 : entries[curIdx].chapter;
+        if (chapter != _sliceChapter) {
+          _sliceChapter = chapter;
+          _slice = [for (var i = 0; i < entries.length; i++) if (entries[i].chapter == chapter) (i, entries[i])];
+          _keys.clear();
         }
-        final curIdx = cur == null ? -1 : entries.indexOf(cur);
+        final inChapter = _slice;
         if (curIdx != _lastIdx) {
           _lastIdx = curIdx;
           WidgetsBinding.instance.addPostFrameCallback((_) {

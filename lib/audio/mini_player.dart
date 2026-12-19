@@ -16,17 +16,6 @@ class MiniPlayer extends StatelessWidget {
   /// NavigationBar under it takes care of that).
   final bool insetBottom;
 
-  void _open(BuildContext context) {
-    Navigator.of(context).push(PageRouteBuilder(
-      pageBuilder: (_, __, ___) => const PlayerScreen(),
-      transitionsBuilder: (_, anim, __, child) => SlideTransition(
-        position: Tween(begin: const Offset(0, 1), end: Offset.zero).animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
-        child: child,
-      ),
-      transitionDuration: MediaQuery.of(context).disableAnimations ? Duration.zero : const Duration(milliseconds: 280),
-    ));
-  }
-
   @override
   Widget build(BuildContext context) {
     final ps = AppServices.I.player;
@@ -46,6 +35,19 @@ class MiniPlayer extends StatelessWidget {
     );
   }
 
+  /// Close sits right next to Play, so a slip of the thumb can be undone.
+  Future<void> _close(BuildContext context, NowPlaying np) async {
+    final ps = AppServices.I.player;
+    final messenger = ScaffoldMessenger.of(context);
+    await ps.stop();
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text('Closed ${np.title}'),
+        action: SnackBarAction(label: 'Undo', onPressed: () => ps.openAudiobook(np.audiobook, autoplay: false)),
+      ));
+  }
+
   Widget _bar(BuildContext context, NowPlaying np) {
     final ps = AppServices.I.player;
     final t = Theme.of(context);
@@ -56,7 +58,7 @@ class MiniPlayer extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(8, 4, 8, 6 + (insetBottom ? MediaQuery.viewPaddingOf(context).bottom : 0)),
       child: GestureDetector(
           onVerticalDragEnd: (d) {
-            if ((d.primaryVelocity ?? 0) < -200) _open(context);
+            if ((d.primaryVelocity ?? 0) < -200) openPlayer(context);
           },
           child: Material(
             color: scheme.surfaceContainerHigh,
@@ -68,7 +70,7 @@ class MiniPlayer extends StatelessWidget {
               side: oled ? BorderSide(color: scheme.outlineVariant) : BorderSide.none,
             ),
             child: InkWell(
-              onTap: () => _open(context),
+              onTap: () => openPlayer(context),
               child: SizedBox(
                 height: 64,
                 child: Column(children: [
@@ -83,9 +85,7 @@ class MiniPlayer extends StatelessWidget {
                   Expanded(
                     child: Row(children: [
                       const SizedBox(width: 12),
-                      Hero(
-                        tag: 'mini-${np.bookId}',
-                        child: ClipRRect(
+                      ClipRRect(
                           borderRadius: BorderRadius.circular(6),
                           child: SizedBox(
                             width: 36,
@@ -94,7 +94,6 @@ class MiniPlayer extends StatelessWidget {
                                 ? Image.file(File(np.coverPath!), fit: BoxFit.cover, cacheWidth: 120)
                                 : Container(color: scheme.primaryContainer, child: const Icon(Icons.headphones, size: 18)),
                           ),
-                        ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -126,7 +125,7 @@ class MiniPlayer extends StatelessWidget {
                           );
                         },
                       ),
-                      IconButton(tooltip: 'Close player', icon: const Icon(Icons.close), onPressed: ps.stop),
+                      IconButton(tooltip: 'Close player', icon: const Icon(Icons.close), onPressed: () => _close(context, np)),
                     ]),
                   ),
                 ]),
