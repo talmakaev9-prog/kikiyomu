@@ -76,7 +76,7 @@ and what still needs checking.
 
 ## Download
 
-Website: <https://kikiyomu.pages.dev> (browser sample at <https://bookheaven.sutekihost.com>).
+Website: https://kikiyomu.sutekihost.workers.dev/ .
 
 Prebuilt Android APKs are on the [Releases](../../releases) page. For almost
 every phone, download `app-arm64-v8a-release.apk`, open it on the phone and
