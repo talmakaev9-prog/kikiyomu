@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -7,6 +8,8 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
 import '../app_state.dart';
+import '../audio/audio_library.dart';
+import '../audio/player_screen.dart';
 import '../core/debug_log.dart';
 import '../core/models.dart';
 import '../epub/epub.dart';
@@ -41,13 +44,14 @@ class NativeReaderScreen extends StatefulWidget {
 /// One piece of a paragraph shown on a page: the vertical range [from, to)
 /// of the paragraph's TextPainter, drawn at [dy] from the top of the page.
 class _Slice {
-  _Slice(this.tp, this.from, this.to, this.dy, this.dx, this.width);
+  _Slice(this.tp, this.from, this.to, this.dy, this.dx, this.width, this.paraStart);
   final TextPainter tp;
   final double from;
   final double to;
   final double dy;
   final double dx;
   final double width;
+  final int paraStart; // chapter char offset of the paragraph's first character
 }
 
 class _Page {
@@ -121,6 +125,16 @@ class _NativeReaderScreenState extends State<NativeReaderScreen> with WidgetsBin
   Timer? _saveTimer;
   static final Set<String> _loadedFonts = {};
 
+  // Read-along with the audiobook: the spoken sentence is highlighted and the page follows it.
+  Audiobook? _ab;
+  List<TimingEntry> _timing = const [];
+  List<int> _entryCh = const []; // chapter of each timing entry
+  final Map<int, Map<int, (int, int)>> _ranges = {}; // chapter -> entry -> (start, end) chars
+  bool _follow = true;
+  bool _wasActive = false;
+  int _entry = -1;
+  StreamSubscription? _posSub;
+
   void _log(String m) => DebugLog.info('native-reader', m);
 
   @override
@@ -130,11 +144,14 @@ class _NativeReaderScreenState extends State<NativeReaderScreen> with WidgetsBin
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     app.library.markOpened(book.id);
     _load();
+    _initReadAlong();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _posSub?.cancel();
+    app.player.nowPlaying.removeListener(_tick);
     _saveNow();
     _saveTimer?.cancel();
     for (final l in _layouts.values) {
@@ -200,6 +217,8 @@ class _NativeReaderScreenState extends State<NativeReaderScreen> with WidgetsBin
         _pendingChar = charOffset;
         _restorePending = true;
       });
+      _mapEntries();
+      _tick();
       _log('Ready: ${chapters.length} chapters, $_bookChars characters, in ${sw.elapsedMilliseconds} ms; '
           'starting at chapter $ch, char $charOffset');
     } catch (e, st) {
@@ -352,7 +371,7 @@ class _NativeReaderScreenState extends State<NativeReaderScreen> with WidgetsBin
         if (y + lh > spec.height && y > 0) {
           // This line does not fit: close the slice, continue on a new page.
           if (lineTop > sliceFrom) {
-            page.slices.add(_Slice(tp, sliceFrom, lineTop, sliceDy, 0, spec.width));
+            page.slices.add(_Slice(tp, sliceFrom, lineTop, sliceDy, 0, spec.width, charPos));
           }
           final offsetInPara = tp.getPositionForOffset(Offset(0, lineTop + 1)).offset;
           newPage(charPos + offsetInPara);
@@ -362,7 +381,7 @@ class _NativeReaderScreenState extends State<NativeReaderScreen> with WidgetsBin
         y += lh;
         lineTop += lh;
       }
-      if (lineTop > sliceFrom) page.slices.add(_Slice(tp, sliceFrom, lineTop, sliceDy, 0, spec.width));
+      if (lineTop > sliceFrom) page.slices.add(_Slice(tp, sliceFrom, lineTop, sliceDy, 0, spec.width, charPos));
       if (page.preview.isEmpty) page.preview = text.length > 80 ? text.substring(0, 80) : text;
       charPos += para.text.length + 1;
     }
@@ -377,6 +396,7 @@ class _NativeReaderScreenState extends State<NativeReaderScreen> with WidgetsBin
 
   void _go(int ch, int page, {int direction = 1}) {
     setState(() {
+      _follow = false;
       _ch = ch;
       _page = page;
       _direction = direction;
@@ -405,6 +425,7 @@ class _NativeReaderScreenState extends State<NativeReaderScreen> with WidgetsBin
 
   void _jumpToChapter(int ch) {
     setState(() {
+      _follow = false;
       _ch = ch.clamp(0, _chapters!.length - 1);
       _page = 0;
       _pendingChar = 0;
@@ -414,6 +435,7 @@ class _NativeReaderScreenState extends State<NativeReaderScreen> with WidgetsBin
   }
 
   void _jumpToFraction(double f) {
+    _follow = false;
     final target = (f * _bookChars).round();
     var acc = 0;
     for (var i = 0; i < _chapterChars.length; i++) {
@@ -463,6 +485,168 @@ class _NativeReaderScreenState extends State<NativeReaderScreen> with WidgetsBin
       textHighlight: pg.preview.length > 40 ? pg.preview.substring(0, 40) : pg.preview,
       textAfter: pg.preview.length > 40 ? pg.preview.substring(40) : '',
     ));
+  }
+
+  // -------------------------------------------------------------- read-along
+
+  bool get _readAlong => _timing.isNotEmpty && _entryCh.isNotEmpty && app.player.nowPlaying.value?.audiobook.id == _ab?.id;
+
+  Future<void> _initReadAlong() async {
+    final ab = app.audio.audiobookForBook(book.id);
+    if (ab == null || !ab.generated || ab.timingPath == null) return;
+    final t = await app.audio.loadTiming(ab);
+    if (!mounted || t.isEmpty) return;
+    _ab = ab;
+    _timing = t;
+    app.player.nowPlaying.addListener(_tick);
+    _posSub = app.player.player.positionStream.listen((_) => _tick());
+    _mapEntries();
+    _tick();
+  }
+
+  int _chapterOf(String href) {
+    final h = href.split('#').first, cs = _chapters!;
+    final i = cs.indexWhere((c) => c.href == h);
+    return i >= 0 ? i : cs.indexWhere((c) => p.basename(c.href) == p.basename(h));
+  }
+
+  void _mapEntries() {
+    if (_chapters == null || _timing.isEmpty || _entryCh.isNotEmpty) return;
+    final byHref = <String, int>{};
+    var cur = 0;
+    _entryCh = [
+      for (final e in _timing)
+        () {
+          final h = e.href;
+          if (h != null) {
+            final i = byHref.putIfAbsent(h, () => _chapterOf(h));
+            if (i >= 0) cur = i;
+          }
+          return cur;
+        }()
+    ];
+  }
+
+  /// Where each spoken sentence of chapter [ch] sits in the chapter text (same offsets as the page layout).
+  Map<int, (int, int)> _rangesOf(int ch) => _ranges[ch] ??= _locateAll(ch);
+
+  Map<int, (int, int)> _locateAll(int ch) {
+    final paras = _chapters![ch].paragraphs;
+    final starts = <int>[];
+    var pos = 0;
+    for (final q in paras) {
+      starts.add(pos);
+      pos += q.text.length + 1;
+    }
+    final texts = [for (final q in paras) q.text.trim()];
+    (int, int, int)? find(String t, int from, int off) {
+      final key = t.length > 30 ? t.substring(0, 30) : t;
+      for (var i = from; i < texts.length; i++) {
+        final o = i == from ? off : 0;
+        var at = texts[i].indexOf(t, o);
+        if (at >= 0) return (i, at, t.length);
+        at = texts[i].indexOf(key, o);
+        if (at >= 0) return (i, at, math.min(t.length, texts[i].length - at));
+      }
+      return null;
+    }
+
+    final out = <int, (int, int)>{};
+    var pi = 0, off = 0;
+    for (var k = 0; k < _timing.length; k++) {
+      if (_entryCh[k] != ch) continue;
+      final t = _timing[k].text.trim();
+      if (t.isEmpty) continue;
+      final hit = find(t, pi, off) ?? find(t, 0, 0);
+      if (hit == null) continue;
+      out[k] = (starts[hit.$1] + hit.$2, starts[hit.$1] + hit.$2 + hit.$3);
+      pi = hit.$1;
+      off = hit.$2 + hit.$3;
+    }
+    return out;
+  }
+
+  /// The spoken sentence if it is in the chapter on screen.
+  (int, int)? _highlight() => _readAlong && _entry >= 0 && _entryCh[_entry] == _ch ? _rangesOf(_ch)[_entry] : null;
+
+  /// The timing entry under [local] (a point of the text area of [page]), or null.
+  int? _entryAt(_Page page, Offset local) {
+    for (final s in page.slices) {
+      if (local.dy < s.dy || local.dy >= s.dy + (s.to - s.from)) continue;
+      final c = s.paraStart + s.tp.getPositionForOffset(Offset(local.dx - s.dx, local.dy - s.dy + s.from)).offset;
+      for (final e in _rangesOf(_ch).entries) {
+        if (c >= e.value.$1 && c < e.value.$2) return e.key;
+      }
+      return null;
+    }
+    return null;
+  }
+
+  /// Called as the audio plays: tracks the spoken sentence and, when following, turns the page to it.
+  void _tick() {
+    final ab = _ab;
+    if (!mounted || ab == null || _entryCh.isEmpty) return;
+    final active = _readAlong;
+    final n = active ? app.audio.indexAt(ab, app.player.absolutePositionMs) : -1;
+    if (n == _entry && active == _wasActive) return;
+    setState(() {
+      _wasActive = active;
+      _entry = n;
+      if (n < 0 || !_follow) return;
+      final ch = _entryCh[n], r = _rangesOf(ch)[n], l = _layouts[ch];
+      if (r == null) return;
+      if (ch == _ch && l != null) {
+        final pg = l.pageForChar(r.$1);
+        if (pg != _page) {
+          _direction = pg > _page ? 1 : -1;
+          _page = pg;
+          _scheduleSave();
+        }
+      } else {
+        _ch = ch;
+        _pendingChar = r.$1;
+        _restorePending = true;
+        _scheduleSave();
+      }
+    });
+  }
+
+  Widget _followChip(ReaderTheme theme) {
+    final on = _follow;
+    return Material(
+      color: theme.fg.withValues(alpha: on ? 0.16 : 0.1),
+      shape: const StadiumBorder(),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: () {
+          setState(() => _follow = !on);
+          if (!on) {
+            _wasActive = false; // make the next tick turn the page to the sentence being spoken
+            _entry = -2;
+            _tick();
+          }
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: Text(on ? 'Following audio' : 'Follow audio', style: TextStyle(color: theme.fg.withValues(alpha: 0.8), fontSize: 12)),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _listen() async {
+    final ab = app.audio.audiobookForBook(book.id);
+    if (ab == null) return;
+    int? startMs;
+    final l = _layouts[_ch];
+    if (ab.generated && l != null) {
+      startMs = await app.audio.audioPositionForText(ab, _chapters![_ch].href, l.pages[_page.clamp(0, l.pages.length - 1)].preview);
+    }
+    if (!mounted) return;
+    _follow = true;
+    await app.player.openAudiobook(ab, startAtMs: startMs);
+    if (!mounted) return;
+    openPlayer(context);
   }
 
   // --------------------------------------------------------------------- UI
@@ -549,7 +733,7 @@ class _NativeReaderScreenState extends State<NativeReaderScreen> with WidgetsBin
               top: 34,
               width: spec.width,
               height: spec.height,
-              child: CustomPaint(painter: _PagePainter(page)),
+              child: CustomPaint(painter: _PagePainter(page, _highlight(), theme.fg.withValues(alpha: dark ? 0.28 : 0.2))),
             ),
             Positioned(
               left: hPad,
@@ -578,9 +762,16 @@ class _NativeReaderScreenState extends State<NativeReaderScreen> with WidgetsBin
               } else if (x > 0.7) {
                 _next(spec);
               } else {
-                setState(() => _controls = true);
+                final k = _readAlong ? _entryAt(page, d.localPosition - Offset(hPad, 34)) : null;
+                if (k != null) {
+                  setState(() => _follow = true);
+                  app.player.seekAbsolute(_timing[k].startMs);
+                } else {
+                  setState(() => _controls = true);
+                }
               }
             },
+            onLongPress: () => setState(() => _controls = !_controls),
             onHorizontalDragEnd: (d) {
               final v = d.primaryVelocity ?? 0;
               if (v < -150) _next(spec);
@@ -600,6 +791,7 @@ class _NativeReaderScreenState extends State<NativeReaderScreen> with WidgetsBin
             ),
           ),
         ),
+        if (_readAlong && !_controls) Positioned(left: 0, right: 0, bottom: 3, child: Center(child: _followChip(theme))),
         if (_controls) ..._controlsOverlay(theme, dark, spec, l),
       ]);
     });
@@ -621,6 +813,8 @@ class _NativeReaderScreenState extends State<NativeReaderScreen> with WidgetsBin
             Expanded(
               child: Text(book.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: fg, fontSize: 16)),
             ),
+            if (app.audio.audiobookForBook(book.id) != null)
+              IconButton(icon: Icon(Icons.headphones, color: fg), tooltip: 'Listen', onPressed: _listen),
             IconButton(icon: Icon(Icons.toc, color: fg), tooltip: 'Contents', onPressed: _showContents),
             IconButton(icon: Icon(Icons.text_fields, color: fg), tooltip: 'Text settings', onPressed: _showSettings),
             PopupMenuButton<String>(
@@ -717,8 +911,10 @@ class _NativeReaderScreenState extends State<NativeReaderScreen> with WidgetsBin
 }
 
 class _PagePainter extends CustomPainter {
-  _PagePainter(this.page);
+  _PagePainter(this.page, this.hl, this.hlColor);
   final _Page page;
+  final (int, int)? hl; // spoken sentence, as chapter char offsets
+  final Color hlColor;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -726,11 +922,22 @@ class _PagePainter extends CustomPainter {
       canvas.save();
       // Exactly the slice's lines (a few px sideways for italics overhang).
       canvas.clipRect(Rect.fromLTWH(-4, s.dy, s.width + 8, s.to - s.from));
+      final h = hl;
+      if (h != null) {
+        final n = s.tp.plainText.length;
+        final a = (h.$1 - s.paraStart).clamp(0, n), b = (h.$2 - s.paraStart).clamp(0, n);
+        if (b > a) {
+          final paint = Paint()..color = hlColor;
+          for (final box in s.tp.getBoxesForSelection(TextSelection(baseOffset: a, extentOffset: b))) {
+            canvas.drawRRect(RRect.fromRectAndRadius(box.toRect().translate(s.dx, s.dy - s.from).inflate(1), const Radius.circular(3)), paint);
+          }
+        }
+      }
       s.tp.paint(canvas, Offset(s.dx, s.dy - s.from));
       canvas.restore();
     }
   }
 
   @override
-  bool shouldRepaint(_PagePainter old) => old.page != page;
+  bool shouldRepaint(_PagePainter old) => old.page != page || old.hl != hl || old.hlColor != hlColor;
 }

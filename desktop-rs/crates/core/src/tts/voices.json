@@ -1,0 +1,199 @@
+{
+  "samples": {
+    "en": "Call me Ishmael. Some years ago, never mind how long precisely, I thought I would sail about a little and see the watery part of the world.",
+    "ja": "吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。",
+    "zh": "学而时习之，不亦说乎？有朋自远方来，不亦乐乎？",
+    "es": "En un lugar de la Mancha, de cuyo nombre no quiero acordarme, no ha mucho tiempo que vivía un hidalgo de los de lanza en astillero.",
+    "fr": "Il y a un spectacle plus grand que la mer, c'est le ciel ; il y a un spectacle plus grand que le ciel, c'est l'intérieur de l'âme.",
+    "hi": "रमज़ान के पूरे तीस रोज़ों के बाद आज ईद आयी है। कितना मनोहर, कितना सुहावना प्रभात है।",
+    "it": "Nel mezzo del cammin di nostra vita mi ritrovai per una selva oscura, ché la diritta via era smarrita.",
+    "pt": "Uma noite destas, vindo da cidade para o Engenho Novo, encontrei no trem da Central um rapaz aqui do bairro, que eu conheço de vista e de chapéu.",
+    "de": "Habe nun, ach! Philosophie, Juristerei und Medizin, und leider auch Theologie durchaus studiert, mit heißem Bemühn.",
+    "ru": "Мой дядя самых честных правил, когда не в шутку занемог, он уважать себя заставил и лучше выдумать не мог.",
+    "tr": "Korkma, sönmez bu şafaklarda yüzen al sancak; sönmeden yurdumun üstünde tüten en son ocak.",
+    "nl": "Ik ben makelaar in koffie, en woon op de Lauriergracht, No. 37.",
+    "pl": "Litwo! Ojczyzno moja! ty jesteś jak zdrowie; ile cię trzeba cenić, ten tylko się dowie, kto cię stracił.",
+    "uk": "Як умру, то поховайте мене на могилі серед степу широкого на Вкраїні милій.",
+    "vi": "Trăm năm trong cõi người ta, chữ tài chữ mệnh khéo là ghét nhau.",
+    "ar": "على قدر أهل العزم تأتي العزائم، وتأتي على قدر الكرام المكارم.",
+    "sv": "Det var en afton i början af maj.",
+    "cs": "Byl pozdní večer, první máj, večerní máj, byl lásky čas.",
+    "el": "Σε γνωρίζω από την κόψη του σπαθιού την τρομερή, σε γνωρίζω από την όψη που με βία μετράει τη γη.",
+    "fi": "Jukolan talo, eteläisessä Hämeessä, seisoo erään mäen pohjoisella rinteellä, liki Toukolan kylää.",
+    "hu": "Talpra magyar, hí a haza! Itt az idő, most vagy soha!",
+    "da": "Langt ude i havet er vandet så blåt som bladene på den dejligste kornblomst, og så klart som det reneste glas.",
+    "ro": "A fost odată ca-n povești, a fost ca niciodată, din rude mari împărătești, o prea frumoasă fată.",
+    "ca": "El vell far s'alçava sol sobre el penya-segat, i cada nit la seva llum recorria lentament el mar.",
+    "fa": "اگر آن ترک شیرازی به دست آرد دل ما را، به خال هندویش بخشم سمرقند و بخارا را.",
+    "id": "Kami putra dan putri Indonesia mengaku bertumpah darah yang satu, tanah air Indonesia."
+  },
+  "genres": [
+    {
+      "id": "fantasy",
+      "name": "Fantasy",
+      "tags": [
+        "fantasy",
+        "epic",
+        "sword",
+        "magic"
+      ],
+      "voices": [
+        "bm_george",
+        "bf_emma",
+        "am_fenrir"
+      ],
+      "why": "Warm British voices suit old-world storytelling; Fenrir is deeper for battle scenes."
+    },
+    {
+      "id": "romance",
+      "name": "Romance",
+      "tags": [
+        "romance",
+        "love",
+        "contemporary romance"
+      ],
+      "voices": [
+        "af_heart",
+        "bf_isabella",
+        "am_michael"
+      ],
+      "why": "Soft, expressive voices carry dialogue and feeling without sounding stiff."
+    },
+    {
+      "id": "mystery",
+      "name": "Mystery and thriller",
+      "tags": [
+        "mystery",
+        "thriller",
+        "crime",
+        "detective",
+        "suspense"
+      ],
+      "voices": [
+        "bm_lewis",
+        "bf_alice",
+        "am_onyx"
+      ],
+      "why": "Dry, even British narration keeps clues clear; Onyx adds a darker edge."
+    },
+    {
+      "id": "scifi",
+      "name": "Science fiction",
+      "tags": [
+        "science fiction",
+        "sci-fi",
+        "scifi",
+        "space",
+        "cyberpunk"
+      ],
+      "voices": [
+        "am_adam",
+        "af_nova",
+        "bm_daniel"
+      ],
+      "why": "Clean, neutral voices keep technical words easy to follow."
+    },
+    {
+      "id": "literary",
+      "name": "Literary fiction and classics",
+      "tags": [
+        "literary",
+        "classics",
+        "literature",
+        "historical",
+        "historical fiction"
+      ],
+      "voices": [
+        "bf_emma",
+        "bm_george",
+        "af_kore"
+      ],
+      "why": "Measured pacing and clear diction suit long sentences and period language."
+    },
+    {
+      "id": "nonfiction",
+      "name": "Non-fiction",
+      "tags": [
+        "non-fiction",
+        "nonfiction",
+        "history",
+        "science",
+        "biography",
+        "self-help",
+        "business"
+      ],
+      "voices": [
+        "am_michael",
+        "af_nicole",
+        "bm_daniel"
+      ],
+      "why": "Steady, calm voices stay easy to listen to over long stretches of facts."
+    },
+    {
+      "id": "children",
+      "name": "Children's",
+      "tags": [
+        "children",
+        "juvenile",
+        "kids",
+        "picture book",
+        "middle grade"
+      ],
+      "voices": [
+        "af_bella",
+        "bf_lily",
+        "am_puck"
+      ],
+      "why": "Bright, friendly voices with plenty of lift."
+    },
+    {
+      "id": "horror",
+      "name": "Horror",
+      "tags": [
+        "horror",
+        "gothic",
+        "supernatural",
+        "ghost"
+      ],
+      "voices": [
+        "bm_fable",
+        "am_onyx",
+        "bf_alice"
+      ],
+      "why": "Low, slow voices build dread; Fable adds a storyteller's grain."
+    },
+    {
+      "id": "ya",
+      "name": "Young adult and light novels",
+      "tags": [
+        "young adult",
+        "ya",
+        "light novel",
+        "teen"
+      ],
+      "voices": [
+        "af_sky",
+        "af_river",
+        "am_liam"
+      ],
+      "why": "Youthful, easy voices fit first-person narration."
+    },
+    {
+      "id": "webnovel",
+      "name": "Web novels and fanfiction",
+      "tags": [
+        "web novel",
+        "fanfiction",
+        "fan fiction",
+        "litrpg",
+        "progression"
+      ],
+      "voices": [
+        "af_heart",
+        "am_michael",
+        "bm_lewis"
+      ],
+      "why": "Reliable all-round voices that cope with long runs and mixed tone."
+    }
+  ]
+}

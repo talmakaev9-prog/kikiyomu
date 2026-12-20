@@ -1,0 +1,200 @@
+[
+ {
+  "lang": "de",
+  "native": "Deutsch",
+  "english": "German",
+  "name": "Thorsten",
+  "who": "man",
+  "quality": "medium",
+  "asset": "vits-piper-de_DE-thorsten-medium-int8",
+  "size_mb": 21,
+  "sha256": "07e240b7b9c1fc9211d5a69512f8cbe11b3286c2ed79c15c076ac6ed427fdf13"
+ },
+ {
+  "lang": "ru",
+  "native": "Русский",
+  "english": "Russian",
+  "name": "Irina",
+  "who": "woman",
+  "quality": "medium",
+  "asset": "vits-piper-ru_RU-irina-medium-int8",
+  "size_mb": 21,
+  "sha256": "b0000a509f7551a80742eed5c43b8eb03f469cb9f0a42f6feee96ce0da0ebab8"
+ },
+ {
+  "lang": "tr",
+  "native": "Türkçe",
+  "english": "Turkish",
+  "name": "Fahrettin",
+  "who": "man",
+  "quality": "medium",
+  "asset": "vits-piper-tr_TR-fahrettin-medium-int8",
+  "size_mb": 21,
+  "sha256": "9897e4da7f26be2bd03dc920d9c698634060832cbdb18b7d2908728db1465089"
+ },
+ {
+  "lang": "nl",
+  "native": "Nederlands",
+  "english": "Dutch",
+  "name": "Alex",
+  "who": "",
+  "quality": "medium",
+  "asset": "vits-piper-nl_NL-alex-medium-int8",
+  "size_mb": 21,
+  "sha256": "ea4f024bf5e113435d70d828586b9f7153100d8365eb8d93236ccaf069045bb9"
+ },
+ {
+  "lang": "pl",
+  "native": "Polski",
+  "english": "Polish",
+  "name": "Gosia",
+  "who": "woman",
+  "quality": "medium",
+  "asset": "vits-piper-pl_PL-gosia-medium-int8",
+  "size_mb": 21,
+  "sha256": "72acac4c4b031725c41a61b3af0314a3d30e1ec2cd83ee410ea5f9e6d2d9d4fb"
+ },
+ {
+  "lang": "uk",
+  "native": "Українська",
+  "english": "Ukrainian",
+  "name": "Ukrainian TTS",
+  "who": "",
+  "quality": "medium",
+  "asset": "vits-piper-uk_UA-ukrainian_tts-medium-int8",
+  "size_mb": 23,
+  "sha256": "9e3e20f311e3c486d989c3d481d9537741deb7beaeed1aa63c737574498b1e75"
+ },
+ {
+  "lang": "vi",
+  "native": "Tiếng Việt",
+  "english": "Vietnamese",
+  "name": "Vais1000",
+  "who": "",
+  "quality": "medium",
+  "asset": "vits-piper-vi_VN-vais1000-medium-int8",
+  "size_mb": 22,
+  "sha256": "60e8b82a27cfb9bfa527f5789f0879d02ec73a7397659973b937c823c326d5dd"
+ },
+ {
+  "lang": "ar",
+  "native": "العربية",
+  "english": "Arabic",
+  "name": "Kareem",
+  "who": "man",
+  "quality": "medium",
+  "asset": "vits-piper-ar_JO-kareem-medium-int8",
+  "size_mb": 21,
+  "sha256": "215910431bbe8236b77242b19d869a4eda6073e9cd424bec45b6d4a59a790d82"
+ },
+ {
+  "lang": "sv",
+  "native": "Svenska",
+  "english": "Swedish",
+  "name": "Alma",
+  "who": "woman",
+  "quality": "medium",
+  "asset": "vits-piper-sv_SE-alma-medium-int8",
+  "size_mb": 21,
+  "sha256": "a1d0b72ffba2f49a5b02396ebf818cbccc7bb23a16d9978ff37dfb9a6321deaa"
+ },
+ {
+  "lang": "cs",
+  "native": "Čeština",
+  "english": "Czech",
+  "name": "Jirka",
+  "who": "man",
+  "quality": "medium",
+  "asset": "vits-piper-cs_CZ-jirka-medium-int8",
+  "size_mb": 21,
+  "sha256": "45377b35ce823eaac5d76a5530b48fb5ad386a4e07db6ff36aa7c417d6bd0a6d"
+ },
+ {
+  "lang": "el",
+  "native": "Ελληνικά",
+  "english": "Greek",
+  "name": "Rapunzelina",
+  "who": "woman",
+  "quality": "low",
+  "asset": "vits-piper-el_GR-rapunzelina-low-int8",
+  "size_mb": 21,
+  "sha256": "1fbab58d6380dda2a392ef531de89e8d1202d2dca804db7ebcff5be2b30c823a"
+ },
+ {
+  "lang": "fi",
+  "native": "Suomi",
+  "english": "Finnish",
+  "name": "Harri",
+  "who": "man",
+  "quality": "medium",
+  "asset": "vits-piper-fi_FI-harri-medium-int8",
+  "size_mb": 21,
+  "sha256": "b69b4c4465787dd4b9778d16b812ed7577a4051551cd87b88e0762309499c3c5"
+ },
+ {
+  "lang": "hu",
+  "native": "Magyar",
+  "english": "Hungarian",
+  "name": "Anna",
+  "who": "woman",
+  "quality": "medium",
+  "asset": "vits-piper-hu_HU-anna-medium-int8",
+  "size_mb": 21,
+  "sha256": "23f9e9fd59ae28fe04796c84079ed1bcf474e1bd35b97c55447fcc3c4e5e42e1"
+ },
+ {
+  "lang": "da",
+  "native": "Dansk",
+  "english": "Danish",
+  "name": "Talesyntese",
+  "who": "",
+  "quality": "medium",
+  "asset": "vits-piper-da_DK-talesyntese-medium-int8",
+  "size_mb": 21,
+  "sha256": "83c5b433e97c86109d659d7adcfc865bdf5bc570baa1e1ce8357f4fbf7346a7e"
+ },
+ {
+  "lang": "ro",
+  "native": "Română",
+  "english": "Romanian",
+  "name": "Mihai",
+  "who": "man",
+  "quality": "medium",
+  "asset": "vits-piper-ro_RO-mihai-medium-int8",
+  "size_mb": 21,
+  "sha256": "1f41b684fb4640d1b79f750f1581647f8737b24ff5daf8d7c5fd5ad6d1761499"
+ },
+ {
+  "lang": "ca",
+  "native": "Català",
+  "english": "Catalan",
+  "name": "Ona",
+  "who": "woman",
+  "quality": "medium",
+  "asset": "vits-piper-ca_ES-upc_ona-medium-int8",
+  "size_mb": 21,
+  "sha256": "3df5cd549d74c9d38267dfbb68b7f919f63d4351d778733b99d4a21be5567cb4"
+ },
+ {
+  "lang": "fa",
+  "native": "فارسی",
+  "english": "Persian",
+  "name": "Amir",
+  "who": "man",
+  "quality": "medium",
+  "asset": "vits-piper-fa_IR-amir-medium-int8",
+  "size_mb": 21,
+  "sha256": "b79dbf0b6b9629a36fd541bfda83817ec12e2697557d87b918638445971eac46"
+ },
+ {
+  "lang": "id",
+  "native": "Bahasa Indonesia",
+  "english": "Indonesian",
+  "name": "News TTS",
+  "who": "",
+  "quality": "medium",
+  "asset": "vits-piper-id_ID-news_tts-medium-int8",
+  "size_mb": 21,
+  "sha256": "d7315f6bf6b61e75cc4397a934b3372fd7a8223bccb96ed817f7283649eebd89"
+ }
+]

@@ -1,0 +1,20 @@
+[package]
+name = "kikiyomu"
+version.workspace = true
+edition.workspace = true
+description = "Kikiyomu: read books and turn them into audiobooks on your computer"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+kikiyomu-core = { path = "../core" }
+tauri = { version = "2", features = ["protocol-asset"] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[features]
+# Built-in Kokoro (sherpa-onnx). Needs libclang at build time (bindgen); see docs/RUNNING.md.
+local-kokoro = ["kikiyomu-core/sherpa"]
+cuda = ["local-kokoro", "kikiyomu-core/cuda"]

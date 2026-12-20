@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kikiyomu</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-library" viewBox="0 0 24 24"><path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H10v18H5.5A1.5 1.5 0 0 1 4 19.5zM14 3h4.5A1.5 1.5 0 0 1 20 4.5v15a1.5 1.5 0 0 1-1.5 1.5H14z"/></symbol>
+  <symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></symbol>
+  <symbol id="i-voices" viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+  <symbol id="i-words" viewBox="0 0 24 24"><path d="M5 20 11 4h2l6 16M7.5 14h9"/></symbol>
+  <symbol id="i-stories" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></symbol>
+</svg>
+<nav id="sidebar" aria-label="Main">
+  <div class="brand"><span class="logo" aria-hidden="true">聴</span><span>Kikiyomu</span></div>
+  <button data-view="library" title="Ctrl+1"><svg class="ico"><use href="#i-library"/></svg><span>Library</span><kbd>Ctrl 1</kbd></button>
+  <button data-view="queue" title="Ctrl+2"><svg class="ico"><use href="#i-queue"/></svg><span>Queue</span><em id="queue-count" hidden></em><kbd>Ctrl 2</kbd></button>
+  <button data-view="voices" title="Ctrl+3"><svg class="ico"><use href="#i-voices"/></svg><span>Voices</span><kbd>Ctrl 3</kbd></button>
+  <button data-view="words" title="Ctrl+4"><svg class="ico"><use href="#i-words"/></svg><span>Words</span><kbd>Ctrl 4</kbd></button>
+  <button data-view="stories" title="Ctrl+5"><svg class="ico"><use href="#i-stories"/></svg><span>Stories</span><kbd>Ctrl 5</kbd></button>
+  <button data-view="settings" title="Ctrl+6"><svg class="ico"><use href="#i-settings"/></svg><span>Settings</span><kbd>Ctrl 6</kbd></button>
+  <div class="grow"></div>
+  <div id="engine" aria-live="polite"><small>Voice engine</small><b id="engine-state">Checking</b><span id="engine-line"></span><i><u id="engine-bar"></u></i></div>
+  <button id="help" title="Keyboard shortcuts (?)"><span>Shortcuts</span><kbd>?</kbd></button>
+</nav>
+
+<main>
+  <section id="view-library" class="view">
+    <header>
+      <h1>Library</h1>
+      <div class="grow"></div>
+      <input id="search" type="search" placeholder="Search your books  /" aria-label="Search your books">
+      <div id="add-menu">
+        <button id="add-files" class="primary" title="Ctrl+O" aria-haspopup="menu" aria-expanded="false">Add books ▾</button>
+        <div id="add-list" role="menu" hidden>
+          <button role="menuitem" id="add-choose">Choose files…</button>
+          <button role="menuitem" id="add-archive">Import an export or backup…</button>
+          <button role="menuitem" id="add-link">Paste a link…</button>
+        </div>
+      </div>
+    </header>
+    <div id="first-run" hidden>
+      <span class="logo big" aria-hidden="true">聴</span>
+      <h2>Kikiyomu</h2>
+      <p class="lead">Turn any book into an audiobook.</p>
+      <ol>
+        <li><b>Add a book.</b> Drop a file anywhere in this window, or press <kbd>Ctrl O</kbd>.</li>
+        <li><b>Pick a voice.</b> Open <a href="#voices">Voices</a> to choose who reads each language, and <a href="#settings">Settings</a> to set up the voice engine.</li>
+        <li><b>Press Make audiobook.</b> Open the book and press it. Progress shows in the <a href="#queue">Queue</a>.</li>
+      </ol>
+    </div>
+    <div id="hero" hidden></div>
+    <div id="filters" hidden><div id="filter-pills" role="tablist"></div><span class="muted">Drop books anywhere in this window</span></div>
+    <div id="grid"></div>
+  </section>
+
+  <section id="view-book" class="view" hidden>
+    <header><button class="back">&larr; Library</button></header>
+    <div id="book-detail"></div>
+  </section>
+
+  <section id="view-setup" class="view" hidden>
+    <div class="setup-card">
+      <span class="logo big" aria-hidden="true">聴</span>
+      <h1>Kikiyomu</h1>
+      <p class="lead">Turn any book into an audiobook.</p>
+      <h2>Getting Kikiyomu ready</h2>
+      <p class="muted">These pieces make audiobooks. Tick what you want now. Anything you skip stays off, and you can add it any time in Settings.</p>
+      <div id="setup-parts"></div>
+      <div class="row">
+        <button id="setup-go" class="primary big">Install selected</button>
+        <button id="setup-skip" class="link">Skip the voice model</button>
+      </div>
+      <p class="muted" id="setup-note">Skipping means only server voices will work.</p>
+    </div>
+  </section>
+
+  <section id="view-reader" class="view" hidden>
+    <header>
+      <button class="back" title="Esc">&larr; Back</button>
+      <span id="reader-title" class="grow"></span>
+      <button id="reader-toc" title="Chapters">Chapters</button>
+      <button id="reader-look" title="Theme, text size, page turning (A)">Aa Appearance</button>
+      <button id="reader-bookmark" title="Bookmark this page (B)">Bookmark</button>
+      <button id="reader-notes">Notes</button>
+      <button id="reader-follow" type="button" aria-pressed="true" title="Keep the page on the sentence being read aloud" hidden>Following audio</button>
+      <button id="reader-listen" class="primary" title="Listen to this book" hidden>Listen</button>
+    </header>
+    <div id="reader-stage">
+      <div id="reader"></div>
+      <aside id="toc" class="panel" hidden></aside>
+      <aside id="look" class="panel" hidden></aside>
+    </div>
+    <footer id="reader-bar">
+      <span id="reader-chapter"></span>
+      <input id="reader-slider" type="range" min="0" max="1000" value="0" aria-label="Position in the book">
+      <span id="reader-pos"></span>
+    </footer>
+  </section>
+
+  <section id="view-queue" class="view" hidden>
+    <header><h1>Queue</h1><div class="grow"></div><button id="resume-all" class="primary">Resume all</button><button id="pause-all">Pause all</button><button id="stop-all" class="danger" title="Stops and takes every unfinished book off the list">Stop all</button></header>
+    <div id="stats"></div>
+    <div id="jobs"></div>
+  </section>
+
+  <section id="view-voices" class="view" hidden>
+    <header><h1>Voices</h1></header>
+    <form id="voices-form" class="form"></form>
+  </section>
+
+  <section id="view-words" class="view" hidden>
+    <header><h1>Words</h1></header>
+    <form id="words-form" class="form"></form>
+  </section>
+
+  <section id="view-stories" class="view" hidden>
+    <header><h1>Stories</h1><button id="stop-story">Stop</button></header>
+    <form id="stories-form" class="form"></form>
+  </section>
+
+
+  <section id="view-settings" class="view" hidden>
+    <header><h1>Settings</h1></header>
+    <div id="settings-wrap"><nav id="settings-nav" aria-label="Settings sections"></nav><form id="settings-form" class="form"></form></div>
+  </section>
+</main>
+
+<div id="follow" hidden><div id="follow-text"></div></div>
+
+<div id="player" hidden>
+  <div class="now"><div id="p-cover" class="mini-cover"></div><div class="txt"><b id="p-title"></b><span id="p-chapter"></span></div></div>
+  <div class="controls">
+    <button id="p-prev" title="Previous chapter (Shift+Left)" aria-label="Previous chapter">&#9198;</button>
+    <button id="p-back" title="Back 15 s (Left)">-15</button>
+    <button id="p-play" class="primary round" title="Play or pause (Space)">Play</button>
+    <button id="p-fwd" title="Forward 30 s (Right)">+30</button>
+    <button id="p-next" title="Next chapter (Shift+Right)" aria-label="Next chapter">&#9197;</button>
+  </div>
+  <div class="seek"><span id="p-time">0:00</span><input id="p-seek" type="range" min="0" max="1000" value="0" aria-label="Position"></div>
+  <select id="p-chapters" aria-label="Chapter"></select>
+  <select id="p-speed" title="Speed ( [ and ] )" aria-label="Speed"></select>
+  <select id="p-sleep" title="Sleep timer" aria-label="Sleep timer">
+    <option value="0">Sleep: off</option><option value="15">Sleep: 15 min</option><option value="30">Sleep: 30 min</option>
+    <option value="60">Sleep: 60 min</option><option value="end">Sleep: chapter end</option>
+  </select>
+  <button id="p-follow" title="Show the text and follow along (T)" aria-pressed="false" hidden>Text off</button>
+  <button id="p-bookmark" title="Bookmark this moment (B)">Bookmark</button>
+  <button id="p-close" title="Close player" aria-label="Close player">&times;</button>
+  <audio id="audio" preload="metadata"></audio>
+</div>
+
+<dialog id="shortcuts">
+  <h2>Keyboard shortcuts</h2>
+  <table>
+    <tr><td><kbd>Ctrl 1</kbd> to <kbd>Ctrl 6</kbd></td><td>Library, Queue, Voices, Words, Stories, Settings</td></tr>
+    <tr><td><kbd>Ctrl O</kbd></td><td>Add books</td></tr>
+    <tr><td><kbd>/</kbd></td><td>Search the library</td></tr>
+    <tr><td><kbd>Esc</kbd></td><td>Go back</td></tr>
+    <tr><td><kbd>Space</kbd></td><td>Play or pause</td></tr>
+    <tr><td><kbd>&larr;</kbd> <kbd>&rarr;</kbd></td><td>Audio: back 15 s, forward 30 s. Reader: previous or next page</td></tr>
+    <tr><td><kbd>Shift &larr;</kbd> <kbd>Shift &rarr;</kbd></td><td>Previous or next chapter</td></tr>
+    <tr><td><kbd>Page Down</kbd> <kbd>Page Up</kbd></td><td>Reader: next or previous page. Click the left or right edge of a page to turn it</td></tr>
+    <tr><td><kbd>C</kbd> <kbd>A</kbd></td><td>Reader: chapter list, appearance</td></tr>
+    <tr><td><kbd>T</kbd></td><td>Show or hide the text that follows the audio</td></tr>
+    <tr><td><kbd>B</kbd></td><td>Bookmark the page or the moment</td></tr>
+    <tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>Slower or faster playback</td></tr>
+    <tr><td><kbd>?</kbd></td><td>This list</td></tr>
+  </table>
+  <form method="dialog"><button class="primary">Close</button></form>
+</dialog>
+
+<dialog id="installing">
+  <h2>Installing</h2>
+  <div id="installing-body"></div>
+  <form method="dialog"><button id="installing-close" hidden>Close</button></form>
+</dialog>
+
+<dialog id="moving">
+  <h2>Moving your library</h2>
+  <progress id="moving-bar" max="1" value="0" style="width:100%"></progress>
+  <p id="moving-text" class="muted"></p>
+  <button id="moving-cancel">Cancel</button>
+</dialog>
+
+<dialog id="make">
+  <form method="dialog">
+    <h2>Make audiobook</h2>
+    <p class="muted" id="make-book"></p>
+    <label for="make-genre">What kind of book is it?</label>
+    <select id="make-genre"></select>
+    <p class="why" id="make-why"></p>
+    <label for="make-voice">Voice</label>
+    <select id="make-voice"></select>
+    <label for="make-lane">Make it on</label>
+    <select id="make-lane"></select>
+    <p class="why" id="make-lane-note"></p>
+    <div class="row"><button id="make-hear" type="button">Preview</button><button value="cancel">Cancel</button><button class="primary" value="ok">Start</button></div>
+  </form>
+</dialog>
+
+<dialog id="ask">
+  <form method="dialog">
+    <h2 id="ask-title"></h2>
+    <textarea id="ask-text" rows="4" style="width:100%"></textarea>
+    <div class="row"><button value="ok" class="primary">Save</button><button value="cancel">Cancel</button></div>
+  </form>
+</dialog>
+
+<dialog id="lookup">
+  <h2 id="lookup-title" class="serif"></h2>
+  <div id="lookup-body"></div>
+  <form method="dialog"><button class="primary">Close</button></form>
+</dialog>
+
+<dialog id="notes">
+  <h2>Notes and bookmarks</h2>
+  <div id="notes-list"></div>
+  <form method="dialog"><button class="primary">Close</button></form>
+</dialog>
+
+<div id="sel-bar" hidden>
+  <button data-act="lookup">Look up</button><button data-act="highlight">Highlight</button><button data-act="note">Add note</button><button data-act="copy">Copy</button>
+</div>
+
+<div id="toast" role="status" hidden></div>
+<div id="drop" hidden>Drop books or folders to add them</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
