@@ -1,8 +1,8 @@
-# BookHeaven
+# Kikiyomu
 
 **A local-first ebook reader, web-novel downloader and audiobook maker, built with Flutter.**
 
-Your books live in a folder you own. BookHeaven reads them, can turn them into
+Your books live in a folder you own. Kikiyomu reads them, can turn them into
 audiobooks (on your phone, on your own server, or through a TTS provider you
 choose), and plays them back with read-along text. No account, no cloud lock-in.
 
@@ -14,12 +14,16 @@ choose), and plays them back with read-along text. No account, no cloud lock-in.
 > not finished** (see [Web version](#web-version-work-in-progress)). Contributions
 > and forks are very welcome; see [Contributing](#contributing).
 
+> **Desktop:** a Rust desktop app (Windows, Linux) lives in [`desktop-rs/`](desktop-rs/README.md).
+> This README covers the Android app. The website is in a separate repository,
+> [kikiyomu-website](https://github.com/talmakaev9-prog/kikiyomu-website).
+
 ## Features
 
 - **Reader**: EPUB, MOBI, AZW3, FB2, CBZ (foliate-js in a WebView, fed by a
   loopback server that streams files from disk), PDF (pdfrx / PDFium), TXT,
   Markdown and HTML (turned into EPUB on import). KFX and DRM files are
-  detected and declined with a clear message. BookHeaven never removes DRM.
+  detected and declined with a clear message. Kikiyomu never removes DRM.
 - **Library folder is the source of truth**: books, audiobooks, dictionaries,
   models, settings and a mirrored `library.db` all live in the folder you pick.
 - **Story downloads**: AO3 (one request per work), Syosetu (Narou API +
@@ -72,7 +76,7 @@ and what still needs checking.
 
 ## Download
 
-Website and browser sample: <https://bookheaven.sutekihost.com>.
+Website: <https://kikiyomu.pages.dev> (browser sample at <https://bookheaven.sutekihost.com>).
 
 Prebuilt Android APKs are on the [Releases](../../releases) page. For almost
 every phone, download `app-arm64-v8a-release.apk`, open it on the phone and
@@ -104,7 +108,7 @@ Set-ExecutionPolicy -Scope Process Bypass   # lets the .ps1 scripts run in this 
 
 `setup.ps1` runs `flutter create` to add the standard Android files that are
 not in this repository (Gradle wrapper, launcher icons, styles). It does not
-overwrite BookHeaven's own files. Then it runs `flutter pub get`.
+overwrite Kikiyomu's own files. Then it runs `flutter pub get`.
 
 If the build fails in `flutter_inappwebview_android` with Android Gradle
 Plugin 9, run `.\tool\patch_inappwebview.ps1` once (see `pubspec.yaml`).
@@ -147,7 +151,7 @@ etc.). The error names the file and line; most fixes are one line. Common ones:
 ## First run on the phone
 
 1. **Library folder**: grant *All files access*, then pick a folder. If the
-   folder already has a BookHeaven library, it is restored with progress and
+   folder already has a Kikiyomu library, it is restored with progress and
    bookmarks.
 2. **TTS server**: set the server address in *Settings -> TTS*. Any
    Kokoro-FastAPI-compatible server works; if yours checks a bearer token,
@@ -233,7 +237,7 @@ Issues and pull requests are welcome, and so are forks. See
 
 ## Licence
 
-BookHeaven is released under the [MIT License](LICENSE).
+Kikiyomu is released under the [MIT License](LICENSE).
 
 Third-party code and models keep their own licences: foliate-js (c) John
 Factotum, MIT (`assets/foliate-js/LICENSE`); flutter_inappwebview_android,

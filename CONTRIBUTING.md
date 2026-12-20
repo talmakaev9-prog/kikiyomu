@@ -1,4 +1,4 @@
-# Contributing to BookHeaven
+# Contributing to Kikiyomu
 
 Thanks for helping. Bug reports, fixes, story-site recipes, translations and
 new features are all welcome.
